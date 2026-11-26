@@ -157,13 +157,16 @@ public struct EvalReport: Sendable, Codable, Equatable {
     public var actualOutputTokens: Int
     public var estimatedCostUSD: Double?
     public var passed: Bool
+    /// Manual-axis rows (WI-012 ticket 3). Empty = only invoices ran
+    /// (filter), never a silent skip in full runs.
+    public var manuals: [ManualDocMetrics]
 
     public init(mode: String, provider: ProviderInfo, promptVersion: String, startedAt: String,
                 elapsedMs: Int, repeats: Int, fixtures: Int, metrics: SuiteMetrics,
                 docs: [DocMetrics], gates: [GateResult], lineErrorSpread: [String: Int],
                 estimatedInputTokens: Int, estimatedOutputTokens: Int,
                 actualInputTokens: Int, actualOutputTokens: Int,
-                estimatedCostUSD: Double?, passed: Bool) {
+                estimatedCostUSD: Double?, passed: Bool, manuals: [ManualDocMetrics] = []) {
         self.mode = mode; self.provider = provider; self.promptVersion = promptVersion
         self.startedAt = startedAt; self.elapsedMs = elapsedMs; self.repeats = repeats
         self.fixtures = fixtures; self.metrics = metrics; self.docs = docs
@@ -173,6 +176,7 @@ public struct EvalReport: Sendable, Codable, Equatable {
         self.actualInputTokens = actualInputTokens
         self.actualOutputTokens = actualOutputTokens
         self.estimatedCostUSD = estimatedCostUSD; self.passed = passed
+        self.manuals = manuals
     }
 
     public func encodedJSON() throws -> String {
@@ -207,6 +211,28 @@ public enum ReportTable {
                 d.docStatus as NSString))
         }
         out.append(String(repeating: "─", count: 88))
+        if !report.manuals.isEmpty {
+            out.append("MANUALS (schedule axis §5.2)")
+            out.append(String(format: "%-28@ %6@ %6@ %6@ %6@ %8@",
+                              "fixture" as NSString, "rec" as NSString, "prec" as NSString,
+                              "ival" as NSString, "prov" as NSString, "drafts" as NSString))
+            for m in report.manuals {
+                out.append(String(
+                    format: "%-28@ %6@ %6@ %6@ %6@ %8@",
+                    m.fixture as NSString,
+                    String(format: "%.2f", m.recall) as NSString,
+                    String(format: "%.2f", m.precision) as NSString,
+                    String(format: "%.2f", m.intervalValueAccuracy) as NSString,
+                    String(format: "%.2f", m.provenanceValidity) as NSString,
+                    String(m.drafted) as NSString))
+                if let f = m.failure { out.append("  ✘ failure: \(f)") }
+                if !m.missing.isEmpty { out.append("  missing: \(m.missing)") }
+                if !m.provenanceViolations.isEmpty {
+                    out.append("  provenance: \(m.provenanceViolations)")
+                }
+            }
+            out.append(String(repeating: "─", count: 88))
+        }
         out.append("GATES")
         for g in report.gates {
             let v = g.threshold < 0 ? "report-only" : String(format: "%.2f", g.threshold)

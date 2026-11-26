@@ -1,0 +1,101 @@
+[
+  {
+    "requestHash" : "8266766b53bdaf13f62c82a9837c713ee282e52d7ee0df0f6b6697aa86a19fd7",
+    "response" : {
+      "finishReason" : "stop",
+      "text" : "{\"maintenance\":[],\"parts\":[]}",
+      "usage" : {
+        "inputTokens" : 2242,
+        "outputTokens" : 200
+      }
+    }
+  },
+  {
+    "requestHash" : "4d625c106136990bf288fd5d4cde1ac6e8f6ae39495d77595dccfe0dd916158f",
+    "response" : {
+      "finishReason" : "stop",
+      "text" : "{\"maintenance\":[{\"interval\":{\"hours\":100,\"months\":12},\"page\":6,\"quote\":\"Change the engine oil and filter every 100 operating hours or annually, whichever occurs first.\",\"system\":\"engine\",\"title\":\"Engine oil and filter\"}],\"parts\":[]}",
+      "usage" : {
+        "inputTokens" : 2173,
+        "outputTokens" : 290
+      }
+    }
+  },
+  {
+    "requestHash" : "cb5d7ddabf41b4bcfcdca3fccd74ec926bbc8033f611f59bc43704c10e1c8628",
+    "response" : {
+      "finishReason" : "stop",
+      "text" : "{\"maintenance\":[{\"interval\":{\"months\":24},\"page\":9,\"quote\":\"Replace the raw-water pump impeller every two years.\",\"system\":\"engine\",\"title\":\"Raw-water pump impeller\"}],\"parts\":[]}",
+      "usage" : {
+        "inputTokens" : 2966,
+        "outputTokens" : 290
+      }
+    }
+  },
+  {
+    "requestHash" : "30df54321fc369e66c3c2c29830e94841b196b57589d3873a6f4e20fa25ed974",
+    "response" : {
+      "finishReason" : "stop",
+      "text" : "{\"maintenance\":[{\"interval\":{\"hours\":250},\"page\":14,\"quote\":\"Replace the generator zinc anode every 250 operating hours.\",\"system\":\"genset\",\"title\":\"Genset zinc anode\"}],\"parts\":[]}",
+      "usage" : {
+        "inputTokens" : 2972,
+        "outputTokens" : 290
+      }
+    }
+  },
+  {
+    "requestHash" : "050c2ee67ec79a2a950e678278f0e08cbaa3606296a36d5d89fee384c1c94f81",
+    "response" : {
+      "finishReason" : "stop",
+      "text" : "{\"maintenance\":[{\"interval\":{\"hours\":3000},\"page\":19,\"quote\":\"Change the transmission fluid and filter at or above 3000 operating hours.\",\"system\":\"drivetrain\",\"title\":\"Transmission fluid and filter\"}],\"parts\":[]}",
+      "usage" : {
+        "inputTokens" : 2977,
+        "outputTokens" : 290
+      }
+    }
+  },
+  {
+    "requestHash" : "49d332b7af0ba5ded02a9e69b3dd47d520af1bbb5345a6a1ffd8dcd341d048e3",
+    "response" : {
+      "finishReason" : "stop",
+      "text" : "{\"maintenance\":[{\"interval\":{\"months\":6},\"page\":24,\"quote\":\"Inspect and grease the cutless bearing fittings semiannually.\",\"system\":\"drivetrain\",\"title\":\"Cutless bearing fittings\"}],\"parts\":[]}",
+      "usage" : {
+        "inputTokens" : 2568,
+        "outputTokens" : 290
+      }
+    }
+  },
+  {
+    "requestHash" : "e5940ad04f706e5c2ceb29dab028d3fd94f2fc4d98c58727ad2a8eebcfdc5bf9",
+    "response" : {
+      "finishReason" : "stop",
+      "text" : "{\"maintenance\":[{\"page\":28,\"quote\":\"The bilge pump float switch should be tested periodically by the owner.\",\"system\":\"electrical\",\"title\":\"Bilge float switch\"}],\"parts\":[]}",
+      "usage" : {
+        "inputTokens" : 2568,
+        "outputTokens" : 290
+      }
+    }
+  },
+  {
+    "requestHash" : "f99cf443ff9854a48eba49f53d90795665137e1b9bb33ced129db03dfe74b780",
+    "response" : {
+      "finishReason" : "stop",
+      "text" : "{\"maintenance\":[],\"parts\":[]}",
+      "usage" : {
+        "inputTokens" : 1722,
+        "outputTokens" : 200
+      }
+    }
+  },
+  {
+    "requestHash" : "006f9b642f4a4be2e1d0571cf3fee0bc2624e210e7847cea2a7ce583d02fe3c3",
+    "response" : {
+      "finishReason" : "stop",
+      "text" : "{\"maintenance\":[],\"parts\":[]}",
+      "usage" : {
+        "inputTokens" : 3746,
+        "outputTokens" : 200
+      }
+    }
+  }
+]

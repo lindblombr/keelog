@@ -68,13 +68,10 @@ public struct ExtractedDoc: Sendable, Equatable {
         public var page: Int?
         /// What the claim is for, e.g. `header.vendor`, `class`, `line[0]`.
         public var field: String
-        /// Line claims demand the quote contiguous on the cited page;
-        /// header/class claims use the layout-spanning tier (see ProvenanceCheck).
-        public var pageStrict: Bool
-
-        public init(quote: String, page: Int?, field: String, pageStrict: Bool = true) {
+        /// One tier for every claim (soft tier deleted, ENV-NOTES
+        /// 2026-11-26): quote contiguous on the cited page.
+        public init(quote: String, page: Int?, field: String) {
             self.quote = quote; self.page = page; self.field = field
-            self.pageStrict = pageStrict
         }
     }
 

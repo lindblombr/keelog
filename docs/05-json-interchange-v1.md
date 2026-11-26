@@ -78,6 +78,12 @@ All `id`s are lowercase UUIDv4 strings, stable across exports. References are id
 ### c. hourEntries
 `{id, systemId, hours(number), recordedOn(YYYY-MM-DD), source("manual"|"extracted"), note, confirmed(bool)}`
 
+**§4.c addendum (WI-012 wave, additive; `schemaVersion` stays 1):** hourEntries may carry an optional `sourceDocumentId` — the uuid of the document an `extracted` reading was proposed from. Rules:
+
+- **Emitted only when non-null** — the key is *absent* (not `null`) whenever there is no link, so every file written before the addendum re-exports byte-identical, and pre-addendum readers ignore it (§7 forward-compat).
+- Key order: appended **last** after `confirmed` (§1 "order they appear in this spec").
+- Import: resolved by uuid against documents in the file, then the target library. A reference that cannot be honored (no such document after merge/replace decisions) **degrades to null with a soft report note** — the reading itself is never rejected. An invalid uuid string likewise degrades to null + note.
+
 ### d. maintenanceItems
 `{id, systemId, title, detail, taskCode, partNumbers(string[]), intervalMonths(number?) , intervalHours(number?), dueMonth(1-12?), warnDays(int), baselineDate(YYYY-MM-DD?), baselineHours(number?), basis("manual"|"web"|"user"|"modelInferred"), state, enabled(bool), provenance{documentId?,page?,quote?,url?,sourceName?}}`
 Invariant validated on import: at least one of `intervalMonths|intervalHours|dueMonth` **or** item must be `state:"needsReview"` — never a confirmed item with no trigger.

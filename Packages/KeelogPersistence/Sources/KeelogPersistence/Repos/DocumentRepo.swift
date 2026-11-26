@@ -151,9 +151,34 @@ public struct DocumentRepo: Sendable {
         ) > 0
    }
 
+    /// Document delete (WI-012 bundled ticket policy): removing a document
+    /// also removes the *unconfirmed* hour proposals it produced (they are
+    /// invoice debris, and dismissal = delete per the v1 ruling) while
+    /// confirmed readings stay — they are facts about the meter. The
+    /// manual-learning chunk ledger for the document dies with it too.
+    /// Single transaction; false when the document row is gone.
     @discardableResult
     public func delete(id: UUID) async throws -> Bool {
-        return try await db.runReturningChanges("DELETE FROM documents WHERE id = ?;", params: [id.uuidString]) > 0
+        try await db.transaction { db in
+            // Child rows first — `foreign_keys=ON` with immediate FKs.
+            _ = try await db.runReturningChanges(
+                "DELETE FROM hour_entries WHERE document_id = ? AND confirmed = 0;",
+                params: [id.uuidString]
+            )
+            // Confirmed readings *stay* (meter facts), but the dead link
+            // is detached: their provenance note remains the human trail.
+            _ = try await db.runReturningChanges(
+                "UPDATE hour_entries SET document_id = NULL WHERE document_id = ?;",
+                params: [id.uuidString]
+            )
+            _ = try await db.runReturningChanges(
+                "DELETE FROM learned_chunks WHERE document_id = ?;",
+                params: [id.uuidString]
+            )
+            return try await db.runReturningChanges(
+                "DELETE FROM documents WHERE id = ?;", params: [id.uuidString]
+            ) > 0
+        }
    }
 
     static func document(_ row: SQLDB.Row) throws -> VesselDocument {

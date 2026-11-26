@@ -25,6 +25,7 @@ func makeHoursVM(
         systems: SystemRepo(db: fixture.db),
         vessels: VesselRepo(db: fixture.db),
         settings: SettingsRepo(db: fixture.db),
+        documents: DocumentRepo(db: fixture.db),
         now: now
     )
 }
@@ -48,19 +49,22 @@ func seedProposal(
     systemID: UUID,
     hours: Double,
     recordedOn: String,
-    note: String? = "From page 4 of Invoice 9396.pdf"
+    note: String? = "From page 4 of Invoice 9396.pdf",
+    documentID: UUID? = nil
 ) async throws -> HourEntry {
     try await HourRepo(db: fixture.db).insert(HourEntry(
-        vesselId: fixture.vessel.id, systemId: systemID, hours: hours,
+        vesselId: fixture.vessel.id, systemId: systemID,
+        documentId: documentID,
+        hours: hours,
         recordedOn: day(recordedOn), source: .extracted, note: note, confirmed: false
     ))
 }
 
-func makeInvoiceDocument(_ fixture: HistoryFixture, filename: String) async throws -> VesselDocument {
+func makeInvoiceDocument(_ fixture: HistoryFixture, filename: String, shaSeed: String = "a") async throws -> VesselDocument {
     try await DocumentRepo(db: fixture.db).insert(VesselDocument(
         vesselId: fixture.vessel.id, kind: .invoice,
         filename: filename, mime: "application/pdf",
-        sha256: String(repeating: "a", count: 64),
+        sha256: String(repeating: shaSeed, count: 64),
         storedPath: "aa/\(UUID().uuidString).pdf",
         importedAt: historyFixedNow, status: .done
     ))
@@ -398,15 +402,26 @@ struct HourProposalTests {
         #expect(vm.proposals.isEmpty)
     }
 
-    @Test("batch: named per document ('Confirm 3 new readings from Invoice 9396.pdf')")
+    @Test("batch: named per document LINK ('Confirm 3 new readings from Invoice 9396.pdf')")
     func batchConfirm() async throws {
         let fixture = try await makeHistoryFixture()
-        let a = try await seedProposal(fixture, systemID: fixture.port.id, hours: 412.3, recordedOn: "2026-06-05")
-        let b = try await seedProposal(fixture, systemID: fixture.starboard.id, hours: 407.1, recordedOn: "2026-06-05")
-        let c = try await seedProposal(fixture, systemID: fixture.genset.id, hours: 431.7, recordedOn: "2026-06-05")
+        // Batching follows the SchemaV2 document link, not the note text:
+        // all three carry the same document_id and a deliberately
+        // UNPARSEABLE note to prove the filename parse is gone.
+        let doc9396 = try await makeInvoiceDocument(fixture, filename: "Invoice 9396.pdf")
+        let doc5412 = try await makeInvoiceDocument(fixture, filename: "Southeastern RO 5412.pdf", shaSeed: "b")
+        let a = try await seedProposal(fixture, systemID: fixture.port.id, hours: 412.3,
+                                       recordedOn: "2026-06-05", note: "meter read at dock",
+                                       documentID: doc9396.id)
+        let b = try await seedProposal(fixture, systemID: fixture.starboard.id, hours: 407.1,
+                                       recordedOn: "2026-06-05", note: "meter read at dock",
+                                       documentID: doc9396.id)
+        let c = try await seedProposal(fixture, systemID: fixture.genset.id, hours: 431.7,
+                                       recordedOn: "2026-06-05", note: "meter read at dock",
+                                       documentID: doc9396.id)
         _ = try await seedProposal(
             fixture, systemID: fixture.port.id, hours: 12, recordedOn: "2026-06-05",
-            note: "From page 2 of Southeastern RO 5412.pdf"
+            note: "meter read at dock", documentID: doc5412.id
         )
         let vm = try await loadedHoursVM(fixture)
         let groups = vm.proposalGroups
@@ -427,11 +442,22 @@ struct HourProposalTests {
         #expect(vm.proposals.isEmpty)
     }
 
-    @Test("provenance note parsing: no ' of ' tail ⇒ unnamed bucket")
-    func groupParsing() throws {
-        #expect(HoursViewModel.sourceName(fromNote: "From page 4 of Invoice 9396.pdf") == "Invoice 9396.pdf")
-        #expect(HoursViewModel.sourceName(fromNote: "typed by hand") == nil)
-        #expect(HoursViewModel.sourceName(fromNote: nil) == nil)
+    @Test("unlinked proposals land in one direct bucket; link drives the label")
+    func groupByLink() async throws {
+        let fixture = try await makeHistoryFixture()
+        let doc = try await makeInvoiceDocument(fixture, filename: "Invoice 9396.pdf")
+        _ = try await seedProposal(fixture, systemID: fixture.port.id, hours: 412.3,
+                                   recordedOn: "2026-06-05", documentID: doc.id)
+        // Same note text as the linked row — grouping must ignore it.
+        _ = try await seedProposal(fixture, systemID: fixture.genset.id, hours: 431.7,
+                                   recordedOn: "2026-06-05")
+        let vm = try await loadedHoursVM(fixture)
+        let groups = vm.proposalGroups
+        #expect(groups.count == 2)
+        let linked = try #require(groups.first { $0.id == "doc:\(doc.id.uuidString)" })
+        #expect(linked.sourceName == "Invoice 9396.pdf")
+        let direct = try #require(groups.first { $0.id == "direct" })
+        #expect(direct.sourceName == nil)
     }
 }
 
@@ -594,23 +620,26 @@ struct HoursSurfaceTests {
         let fixture = try await makeHistoryFixture()
         let doc = try await makeInvoiceDocument(fixture, filename: "Invoice 9396.pdf")
         let confirmed = try await seedProposal(
-            fixture, systemID: fixture.port.id, hours: 412.3, recordedOn: "2026-06-05"
+            fixture, systemID: fixture.port.id, hours: 412.3, recordedOn: "2026-06-05",
+            documentID: doc.id
         )
         _ = try await HourRepo(db: fixture.db).setConfirmed(id: confirmed.id, confirmed: true)
-        let pending = try await seedProposal(
-            fixture, systemID: fixture.genset.id, hours: 431.7, recordedOn: "2026-06-05"
+        _ = try await seedProposal(
+            fixture, systemID: fixture.genset.id, hours: 431.7, recordedOn: "2026-06-05",
+            documentID: doc.id
         )
         _ = try await DocumentRepo(db: fixture.db).delete(id: doc.id)
         let vm = try await loadedHoursVM(fixture)
         // Confirmed reading survives: it is a fact about the meter, not
         // the invoice (card's cascade rule, kept half).
         #expect(vm.latestPerSystem.first { $0.system.id == fixture.port.id }?.entry?.hours == 412.3)
-        // CONTRACT FLAG (schema gap for the Persistence-owner wave):
-        // `hour_entries` has no document_id/provenance link (docs/02 §5),
-        // so the *other* half — "unconfirmed proposals of a deleted
-        // document vanish" — cannot be implemented at any level today.
-        // This currently-observable leftover is asserted to pin reality;
-        // when the link lands, this assertion flips to `count == 1`.
-        #expect(vm.proposals.map(\.id) == [pending.id])
+        // SchemaV2 half (WI-012 addendum): deleting a document DELETES its
+        // unconfirmed proposals — the amber strip is empty.
+        #expect(vm.proposals.isEmpty)
+        // The confirmed row stays but its link is detached (the deleted
+        // document cannot be referenced); the note remains the human trail.
+        let stored = try await HourRepo(db: fixture.db).fetch(id: confirmed.id)
+        #expect(stored?.confirmed == true)
+        #expect(stored?.documentId == nil)
     }
 }

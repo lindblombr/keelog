@@ -212,7 +212,7 @@ public enum EvalHarness {
                                                               from: Data(headerText.utf8)) {
                 if let quote = headerEnvelope.classQuote {
                     claims.append(.init(quote: quote, page: headerEnvelope.classPage,
-                                        field: "class", pageStrict: false))
+                                        field: "class"))
                 }
                 if let fields = headerEnvelope.header {
                     claims += Self.fieldClaims(fields)
@@ -270,7 +270,7 @@ public enum EvalHarness {
         var out: [ExtractedDoc.QuoteClaim] = []
         func add(_ quote: String?, _ page: Int?, _ name: String) {
             guard let quote else { return }
-            out.append(.init(quote: quote, page: page, field: "header.\(name)", pageStrict: false))
+            out.append(.init(quote: quote, page: page, field: "header.\(name)"))
         }
         add(fields.vendor?.quote, fields.vendor?.page, "vendor")
         add(fields.invoiceNo?.quote, fields.invoiceNo?.page, "invoiceNo")

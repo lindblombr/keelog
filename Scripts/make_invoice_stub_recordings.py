@@ -20,7 +20,17 @@ def pv(value, quote, page):
 
 
 def header_reply(cls, class_quote, class_page, *, vendor, vendor_q, invoice_no, date,
-                 subtotal, tax, total, payment_status, payment_q, currency="USD"):
+                 subtotal, tax, total, payment_status, payment_q,
+                 subtotal_page=None, payment_page=2, currency="USD"):
+    """`class_page`/`subtotal_page`/`payment_page` are PER-FIXTURE facts of
+    the generated PDFs (Scripts/make_invoice_fixtures.swift) — totals do not
+    live on page 2 everywhere. Printed money is quoted with %.2f so the
+    quote text matches the printed digits exactly (the strict provenance
+    tier compares token-by-token; the eval now gates header/class quotes
+    with the same contiguous-run policy as line quotes)."""
+    def money(v):
+        return f"{v:.2f}" if isinstance(v, (int, float)) else v
+
     obj = {
         "docClass": cls,
         "classQuote": class_quote,
@@ -29,11 +39,12 @@ def header_reply(cls, class_quote, class_page, *, vendor, vendor_q, invoice_no, 
             "vendor": pv(vendor, vendor_q, 1),
             "invoiceNo": pv(invoice_no, invoice_no, 1),
             "date": pv(date, date, 1),
-            "subtotal": pv(subtotal, f"SUBTOTAL {subtotal}", 2 if subtotal else None),
+            "subtotal": pv(subtotal, f"SUBTOTAL {money(subtotal)}" if subtotal else None,
+                           subtotal_page),
             "tax": pv(tax, None, None),
             "total": pv(total, None, None),
             "currency": pv(currency, None, None),
-            "paymentStatus": pv(payment_status, payment_q, 2),
+            "paymentStatus": pv(payment_status, payment_q, payment_page if payment_q else None),
         },
     }
     return json.dumps(obj)
@@ -101,6 +112,7 @@ write(
         invoice_no="9282", date="2026-04-08",
         subtotal=1352.41, tax=71.58, total=1423.99,
         payment_status="paid", payment_q="PAID 04/22/2026",
+        subtotal_page=2, payment_page=2,
     ),
     lines_reply(coastal_lines, coastal_hours,
                 [bkpg("SERVICE CALL", 45.00, 2), bkpg("SHOP SUPPLIES", 32.00, 2),
@@ -128,6 +140,7 @@ write(
         invoice_no="DMS-5412", date="2026-05-19",
         subtotal=709.50, tax=37.60, total=747.10,
         payment_status="unpaid", payment_q="Payment status: UNPAID net 30",
+        subtotal_page=5, payment_page=5,
     ),
     lines_reply(southeast_lines, southeast_hours, [bkpg("SHOP SUPPLIES", 26.00, 4)]),
 )
@@ -141,11 +154,11 @@ estimate_lines = [
 write(
     "estimate_coastal_wave_4471",
     header_reply(
-        "estimate", "Accepted By: ______________________    Date: __________", 1,
+        "estimate", "ESTIMATE #4471", 1,
         vendor="Coastal Wave Marine", vendor_q="ESTIMATE - COASTAL WAVE MARINE",
         invoice_no="4471", date="2026-06-02",
         subtotal=None, tax=None, total=1105.00,
-        payment_status="unknown", payment_q=None,
+        payment_status="unknown", payment_q=None, payment_page=1,
     ),
     lines_reply(estimate_lines),
 )
@@ -158,7 +171,7 @@ write(
         vendor="Coastal Wave Marine", vendor_q="DEPOSIT RECEIPT - COASTAL WAVE MARINE",
         invoice_no="R-2214", date="2026-06-03",
         subtotal=None, tax=None, total=500.00,
-        payment_status="paid", payment_q="PAID by card 06/03/2026",
+        payment_status="paid", payment_q="PAID by card 06/03/2026", payment_page=1,
     ),
     lines_reply([line("Deposit against estimate #4471", 500.00, task="other", maint=False)]),
 )
@@ -182,6 +195,7 @@ write(
         invoice_no="771", date="2026-07-11",
         subtotal=897.00, tax=None, total=897.00,
         payment_status="unpaid", payment_q="BALANCE DUE $897.00",
+        subtotal_page=1, payment_page=1,
     ),
     lines_reply(multi_lines, (),
                 [bkpg("MARINA FEE", 60.00, 1), bkpg("FUEL", 45.00, 1)]),
@@ -200,7 +214,7 @@ write(
         vendor="Harbor Point Marina", vendor_q="HARBOR POINT MARINA",
         invoice_no="2091", date="2026-08-01",
         subtotal=None, tax=None, total=612.50,
-        payment_status="unknown", payment_q=None,
+        payment_status="unknown", payment_q=None, payment_page=1,
     ),
     lines_reply(scanned_lines),
 )

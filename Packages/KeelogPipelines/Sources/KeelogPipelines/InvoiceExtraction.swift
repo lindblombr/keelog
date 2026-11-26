@@ -373,6 +373,10 @@ public struct InvoiceExtractionPipeline: Sendable {
             hourRows.append(HourEntry(
                 vesselId: vesselID,
                 systemId: system.id,
+                // SchemaV2 link: the Hours view batches proposals by this
+                // id (never by filename parsing), and deleting the document
+                // drops these unconfirmed proposals (WI-009 addendum).
+                documentId: document.id,
                 hours: readingValue.value,
                 recordedOn: performedFallback,
                 source: .extracted,

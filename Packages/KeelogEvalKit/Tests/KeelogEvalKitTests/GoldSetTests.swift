@@ -118,7 +118,7 @@ struct GoldSetTests {
                                                       from: Data(exchange.response.text.utf8))
                 if let quote = header.classQuote {
                     claims.append(.init(quote: quote, page: header.classPage,
-                                        field: "class", pageStrict: false))
+                                        field: "class"))
                 }
                 if let fields = header.header {
                     claims.append(contentsOf: Self.claimsOf(fields))
@@ -163,7 +163,7 @@ struct GoldSetTests {
         func add(_ field: HeaderEnvelopeShim.Provenanced?, _ name: String) {
             guard let quote = field?.quote else { return }
             out.append(.init(quote: quote, page: field?.page,
-                             field: "header.\(name)", pageStrict: false))
+                             field: "header.\(name)"))
         }
         add(fields.vendor, "vendor")
         add(fields.invoiceNo, "invoiceNo")

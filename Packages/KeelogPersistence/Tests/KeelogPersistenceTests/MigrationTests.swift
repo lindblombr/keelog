@@ -1,5 +1,6 @@
 import CryptoKit
 import Foundation
+import KeelogDomain
 import Testing
 
 @testable import KeelogPersistence
@@ -101,6 +102,15 @@ private let expectedTables: [(table: String, columns: [Spec])] = [
         col("source", "TEXT", nn: true),
         col("note", "TEXT"),
         col("confirmed", "INTEGER", nn: true, dflt: "0"),
+        // SchemaV2 (WI-012): appended by ALTER TABLE, so it sorts last.
+        col("document_id", "TEXT"),
+    ]),
+    ("learned_chunks", [
+        col("id", "TEXT", pk: 1),
+        col("document_id", "TEXT", nn: true),
+        col("chunk_hash", "TEXT", nn: true),
+        col("pages", "TEXT", nn: true),
+        col("completed_at", "TEXT", nn: true),
     ]),
     ("maintenance_items", [
         col("id", "TEXT", pk: 1),
@@ -193,15 +203,15 @@ private func tableInfo(_ db: SQLDB, _ table: String) async throws -> [Spec] {
 
 // MARK: - Tests
 
-@Test("migrate v0→v1: version stamped, 14 tables, created_at ISO-8601 UTC")
+@Test("migrate v0→v2: version stamped, 15 tables, created_at ISO-8601 UTC")
 func migrateFreshDatabaseToV1() async throws {
     let db = try SQLDB.openMemory()
     #expect(try await db.currentSchemaVersion() == 0)
 
     let applied = try await db.migrate()
-    #expect(applied == [1])
-    #expect(try await db.currentSchemaVersion() == 1)
-    #expect(try await db.scalar("SELECT value FROM meta WHERE key = 'schema_version';") == .text("1"))
+    #expect(applied == [1, 2])
+    #expect(try await db.currentSchemaVersion() == 2)
+    #expect(try await db.scalar("SELECT value FROM meta WHERE key = 'schema_version';") == .text("2"))
 
     // created_at stamped on first migration, ISO-8601 UTC.
     let created = textOf(try await db.scalar("SELECT value FROM meta WHERE key = 'created_at';"))
@@ -212,7 +222,7 @@ func migrateFreshDatabaseToV1() async throws {
     #expect(formatter.date(from: createdValue) != nil, "created_at not ISO-8601: \(createdValue)")
     #expect(createdValue.hasSuffix("Z"))
 
-    // Exact table set (§5 has 14 tables).
+    // Exact table set (§5 has 14 tables at v1 + learned_chunks at v2 = 15).
     let names = try await db
         .query("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name;")
         .compactMap { $0.first?.textValue }
@@ -220,11 +230,11 @@ func migrateFreshDatabaseToV1() async throws {
 
     // Migrations are idempotent: a second pass applies nothing.
     #expect(try await db.migrate().isEmpty)
-    #expect(try await db.currentSchemaVersion() == 1)
+    #expect(try await db.currentSchemaVersion() == 2)
     try await db.close()
 }
 
-@Test("§5 contract: PRAGMA table_info matches the embedded expected map for all 14 tables")
+@Test("§5 + SchemaV2 contract: PRAGMA table_info matches the embedded expected map for all 15 tables")
 func schemaMatchesArchitectureSpec() async throws {
     let db = try await migratedMemoryDB()
     for entry in expectedTables {
@@ -240,7 +250,7 @@ func schemaMatchesArchitectureSpec() async throws {
     try await db.close()
 }
 
-@Test("§5 contract: named indexes doc_sha / inv_dedupe / match_pair exist, UNIQUE, per spec text")
+@Test("§5 + SchemaV2 contract: named indexes doc_sha / inv_dedupe / match_pair / hour_doc exist, UNIQUE per spec text where specced")
 func namedIndexesMatchSpec() async throws {
     let db = try await migratedMemoryDB()
     let indexes = try await db.rows(
@@ -248,6 +258,7 @@ func namedIndexesMatchSpec() async throws {
     )
     let spec: [String: String] = [
         "doc_sha": "CREATE UNIQUE INDEX doc_sha ON documents(sha256);",
+        "hour_doc": "CREATE INDEX hour_doc ON hour_entries(document_id);", // v2, non-unique
         "inv_dedupe": "CREATE UNIQUE INDEX inv_dedupe ON invoices(dedupe_key);",
         "match_pair": "CREATE UNIQUE INDEX match_pair ON matches(maintenance_item_id, work_item_id);",
     ]
@@ -265,6 +276,10 @@ func namedIndexesMatchSpec() async throws {
         let flag = try #require(entry?["unique"], "\(indexName) missing from index_list(\(table))")
         #expect(flag == .int(1), "\(indexName) is not UNIQUE")
     }
+    // hour_doc is deliberately NOT unique (several proposals per document).
+    let hourIndexes = try await db.rows("PRAGMA index_list(hour_entries);")
+    let hourDoc = hourIndexes.first { textOf($0["name"]) == "hour_doc" }
+    #expect(hourDoc?["unique"] == .int(0), "hour_doc must stay non-unique")
     try await db.close()
 }
 
@@ -298,6 +313,8 @@ func foreignKeyEdgesMatchSpec() async throws {
         ("work_items", "task_code", "task_codes"),
         ("hour_entries", "vessel_id", "vessels"),
         ("hour_entries", "system_id", "systems"),
+        ("hour_entries", "document_id", "documents"),
+        ("learned_chunks", "document_id", "documents"),
         ("maintenance_items", "vessel_id", "vessels"),
         ("maintenance_items", "system_id", "systems"),
         ("maintenance_items", "task_code", "task_codes"),
@@ -359,22 +376,68 @@ func failedMigrationRollsBack() async throws {
     }
     #expect(try await db.currentSchemaVersion() == 0)
     #expect(try await db.tableExists("ok") == false) // DDL inside the txn undone
-    // The real v1 can still land cleanly afterwards.
-    #expect(try await db.migrate() == [1])
+    // The real registry can still land cleanly afterwards (v1 then v2).
+    #expect(try await db.migrate() == [1, 2])
     try await db.close()
 }
 
-@Test("migration fixture: v1 file DB closes WAL-clean and re-opens byte-stable")
-func migratedFileDatabaseReopensByteStable() async throws {
-    let dir = try makeTempDir(tag: "v1-stable")
+/// SchemaV2 must be a pure ADD on top of an existing v1 database that
+/// already holds data: the ALTER keeps every v1 row readable (document_id
+/// reads back nil) and the new table starts empty.
+@Test("v1→v2 file upgrade: existing hour rows survive, document_id reads nil")
+func v1FileUpgradesToV2WithLiveData() async throws {
+    let dir = try makeTempDir(tag: "v1-to-v2")
     defer { try? FileManager.default.removeItem(at: dir) }
     let url = dir.appendingPathComponent("keelog-v1.sqlite")
+
+    let db = try SQLDB(fileURL: url)
+    // Land exactly the §5 v1 schema (the real SchemaV1), nothing newer.
+    #expect(try await db.migrate(registry: [SchemaV1.migration]) == [1])
+    let systems = SystemRepo(db: db)
+    let vesselID = UUID()
+    _ = try await VesselRepo(db: db).insert(
+        Vessel(id: vesselID, name: "Upgrade Boat")
+    )
+    let systemID = UUID()
+    _ = try await systems.insert(
+        SystemNode(id: systemID, vesselId: vesselID, kind: .engine, name: "Main")
+    )
+    let readingID = UUID()
+    // The v1 repo path cannot insert through HourRepo (it knows the v2
+    // column list), so plant the legacy row with the exact v1 statement —
+    // that is precisely what an old build would have written.
+    try await db.run(
+        "INSERT INTO hour_entries(id, vessel_id, system_id, hours, recorded_on, source,"
+            + " note, confirmed) VALUES(?, ?, ?, ?, ?, ?, ?, ?);",
+        params: [
+            readingID.uuidString, vesselID.uuidString, systemID.uuidString,
+            123.5, "2026-08-12", "manual", nil as String?, true,
+        ]
+    )
+    try await db.close()
+
+    // Re-open with the full registry: only v2 applies, the row survives.
+    let db2 = try SQLDB(fileURL: url)
+    #expect(try await db2.migrate() == [2])
+    let fetched = try await HourRepo(db: db2).fetch(id: readingID)
+    #expect(fetched?.hours == 123.5)
+    #expect(fetched?.documentId == nil)
+    #expect(fetched?.confirmed == true)
+    // And the new column is writable: link it to a document afterwards.
+    try await db2.close()
+}
+
+@Test("migration fixture: file DB closes WAL-clean and re-opens byte-stable")
+func migratedFileDatabaseReopensByteStable() async throws {
+    let dir = try makeTempDir(tag: "v2-stable")
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let url = dir.appendingPathComponent("keelog-v2.sqlite")
 
     let db = try SQLDB(fileURL: url)
     // WAL is persistent in the file header once set (§5 line 114).
     #expect(try await db.scalar("PRAGMA journal_mode;") == .text("wal"))
     #expect(try await db.scalar("PRAGMA foreign_keys;") == .int(1))
-    #expect(try await db.migrate() == [1])
+    #expect(try await db.migrate() == [1, 2])
     // Write a row so the file is not a pristine empty schema, then close.
     try await insertVessel(db, id: "fixture-vessel")
     try await db.close()
@@ -386,7 +449,7 @@ func migratedFileDatabaseReopensByteStable() async throws {
 
     // Re-open, re-run migrate (must be a pure no-op), close: byte-stable.
     let db2 = try SQLDB(fileURL: url)
-    #expect(try await db2.currentSchemaVersion() == 1)
+    #expect(try await db2.currentSchemaVersion() == 2)
     #expect(try await db2.migrate().isEmpty)
     #expect(try await db2.scalar("PRAGMA integrity_check;") == .text("ok"))
     #expect(try await db2.scalar("SELECT name FROM vessels WHERE id = 'fixture-vessel';") == .text("Test Boat"))

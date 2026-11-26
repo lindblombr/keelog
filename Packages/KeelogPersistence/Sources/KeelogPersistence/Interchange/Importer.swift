@@ -335,9 +335,26 @@ public struct Importer: Sendable {
             // ---- hourEntries ----
             for dto in vesselDTO.hourEntries ?? [] {
                 issues = []
-                guard let entry = Self.buildHourEntry(dto, vessel: owner, issues: &issues) else {
+                guard let built = Self.buildHourEntry(dto, vessel: owner, issues: &issues) else {
                     Self.countReject(&report, .hourEntries, issues)
                     continue
+                }
+                var entry = built
+                // §4.c addendum: resolve sourceDocumentId leniently (null +
+                // soft note when unusable, never a rejection). Existence is
+                // checked after the reference sweep below.
+                if let text = dto.sourceDocumentId {
+                    if let docUUID = Self.parseUUID(text) {
+                        entry.documentId = docUUID
+                    } else {
+                        entry.documentId = nil
+                        report.notes.append(ImportIssue(
+                            entity: .hourEntries, id: interchangeID(entry.id),
+                            field: "sourceDocumentId",
+                            reason: "sourceDocumentId “\(text)” is not a valid reference — "
+                                + "the reading was kept without the document link"
+                        ))
+                    }
                 }
                 guard claim(.hourEntries, entry.id, idText: interchangeID(entry.id)) else { continue }
                 p.hourEntries.append(PreparedRecord(
@@ -685,6 +702,31 @@ public struct Importer: Sendable {
                 case .vessels, .invoices: break
                 }
                 report.issues.append(rejection.issue)
+            }
+        }
+
+        // ---- sourceDocumentId resolution (§4.c addendum; soft, never a
+        // rejection): a link that cannot be honored degrades to null with
+        // a visible report note, exactly like the non-embedded-document
+        // degradation path — the reading itself is kept.
+        let stableDecisions = fileDecisions()
+        for index in p.hourEntries.indices where p.hourEntries[index].decision == .insert {
+            guard let linkID = p.hourEntries[index].value.documentId else { continue }
+            let honored: Bool
+            if let fileDecision = stableDecisions[.documents]?[linkID] {
+                honored = !isReject(fileDecision)
+            } else {
+                honored = (try? await survives(.documents, linkID)) ?? false
+            }
+            if !honored {
+                p.hourEntries[index].value.documentId = nil
+                report.notes.append(ImportIssue(
+                    entity: .hourEntries, id: interchangeID(p.hourEntries[index].id),
+                    field: "sourceDocumentId",
+                    reason: "sourceDocumentId \"" + interchangeID(linkID)
+                        + "\" does not refer to a document in this file or in the "
+                        + "library — the reading was kept without the document link"
+                ))
             }
         }
 

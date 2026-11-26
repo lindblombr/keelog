@@ -8,15 +8,16 @@ public struct HourRepo: Sendable {
     public init(db: SQLDB) { self.db = db }
 
     private static let columns =
-        "id, vessel_id, system_id, hours, recorded_on, source, note, confirmed"
+        "id, vessel_id, system_id, document_id, hours, recorded_on, source, note, confirmed"
 
     @discardableResult
     public func insert(_ entry: HourEntry) async throws -> HourEntry {
         try await db.run(
-            "INSERT INTO hour_entries(id, vessel_id, system_id, hours, recorded_on, source,"
-                + " note, confirmed) VALUES(?, ?, ?, ?, ?, ?, ?, ?);",
+            "INSERT INTO hour_entries(id, vessel_id, system_id, document_id, hours, recorded_on,"
+                + " source, note, confirmed) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?);",
             params: [
                 entry.id.uuidString, entry.vesselId.uuidString, entry.systemId.uuidString,
+                entry.documentId?.uuidString,
                 entry.hours, KeelogDate.formatDay(entry.recordedOn), entry.source.rawValue,
                 entry.note, entry.confirmed,
             ]
@@ -27,10 +28,11 @@ public struct HourRepo: Sendable {
     @discardableResult
     public func update(_ entry: HourEntry) async throws -> Bool {
         return try await db.runReturningChanges(
-            "UPDATE hour_entries SET vessel_id = ?, system_id = ?, hours = ?, recorded_on = ?,"
-                + " source = ?, note = ?, confirmed = ? WHERE id = ?;",
+            "UPDATE hour_entries SET vessel_id = ?, system_id = ?, document_id = ?, hours = ?,"
+                + " recorded_on = ?, source = ?, note = ?, confirmed = ? WHERE id = ?;",
             params: [
-                entry.vesselId.uuidString, entry.systemId.uuidString, entry.hours,
+                entry.vesselId.uuidString, entry.systemId.uuidString,
+                entry.documentId?.uuidString, entry.hours,
                 KeelogDate.formatDay(entry.recordedOn), entry.source.rawValue,
                 entry.note, entry.confirmed, entry.id.uuidString,
             ]
@@ -85,12 +87,25 @@ public struct HourRepo: Sendable {
         return try await db.runReturningChanges("DELETE FROM hour_entries WHERE id = ?;", params: [id.uuidString]) > 0
    }
 
+    /// Document-delete policy (WI-012 bundled ticket): unconfirmed
+    /// proposals of a deleted document are invoice debris and vanish;
+    /// confirmed readings are meter facts and stay. Returns the number of
+    /// proposal rows removed.
+    @discardableResult
+    public func deleteUnconfirmed(documentID: UUID) async throws -> Int {
+        return try await db.runReturningChanges(
+            "DELETE FROM hour_entries WHERE document_id = ? AND confirmed = 0;",
+            params: [documentID.uuidString]
+        )
+   }
+
     static func hourEntry(_ row: SQLDB.Row) throws -> HourEntry {
         let rowID = row.rowID()
         return HourEntry(
             id: try row.requireUUID("id", rowID: rowID),
             vesselId: try row.requireUUID("vessel_id", rowID: rowID),
             systemId: try row.requireUUID("system_id", rowID: rowID),
+            documentId: try row.optionalUUID("document_id", rowID: rowID),
             hours: try row.requireDouble("hours", rowID: rowID),
             recordedOn: try row.requireDay("recorded_on", rowID: rowID),
             source: try row.requireEnum("source", rowID: rowID, as: HourEntry.Source.self),

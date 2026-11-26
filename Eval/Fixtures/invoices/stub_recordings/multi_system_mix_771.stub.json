@@ -5,7 +5,7 @@
       "invoice_header_extract"
     ],
     "response": {
-      "text": "{\"docClass\": \"finalInvoice\", \"classQuote\": \"BALANCE DUE $897.00\", \"classPage\": 1, \"header\": {\"vendor\": {\"value\": \"Chesapeake Boatworks\", \"quote\": \"CHESAPEAKE BOATWORKS\", \"page\": 1}, \"invoiceNo\": {\"value\": \"771\", \"quote\": \"771\", \"page\": 1}, \"date\": {\"value\": \"2026-07-11\", \"quote\": \"2026-07-11\", \"page\": 1}, \"subtotal\": {\"value\": 897.0, \"quote\": \"SUBTOTAL 897.0\", \"page\": 2}, \"tax\": {\"value\": null, \"quote\": null, \"page\": null}, \"total\": {\"value\": 897.0, \"quote\": null, \"page\": null}, \"currency\": {\"value\": \"USD\", \"quote\": null, \"page\": null}, \"paymentStatus\": {\"value\": \"unpaid\", \"quote\": \"BALANCE DUE $897.00\", \"page\": 2}}}",
+      "text": "{\"docClass\": \"finalInvoice\", \"classQuote\": \"BALANCE DUE $897.00\", \"classPage\": 1, \"header\": {\"vendor\": {\"value\": \"Chesapeake Boatworks\", \"quote\": \"CHESAPEAKE BOATWORKS\", \"page\": 1}, \"invoiceNo\": {\"value\": \"771\", \"quote\": \"771\", \"page\": 1}, \"date\": {\"value\": \"2026-07-11\", \"quote\": \"2026-07-11\", \"page\": 1}, \"subtotal\": {\"value\": 897.0, \"quote\": \"SUBTOTAL 897.00\", \"page\": 1}, \"tax\": {\"value\": null, \"quote\": null, \"page\": null}, \"total\": {\"value\": 897.0, \"quote\": null, \"page\": null}, \"currency\": {\"value\": \"USD\", \"quote\": null, \"page\": null}, \"paymentStatus\": {\"value\": \"unpaid\", \"quote\": \"BALANCE DUE $897.00\", \"page\": 1}}}",
       "json": null,
       "finishReason": "stop",
       "usage": {

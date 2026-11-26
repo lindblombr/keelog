@@ -198,7 +198,45 @@ public enum EvalRunner {
         let agg = SuiteAggregator.aggregate(docs)
         let gateResults = GateEvaluator.evaluate(agg, hardFailures: hardFailures,
                                                  gates: gates, live: config.live)
-        let passed = gateResults.allSatisfy { $0.pass }
+
+        // Manual axis (WI-012, docs/04 §5.2): recordings replay is
+        // recorded-mode-only EVEN IN --live (the manual gold axis has no
+        // live baseline yet) and fully deterministic, so it runs ONCE per
+        // invocation regardless of --repeats.
+        let manualFixtures: [ManualFixture]
+        do {
+            manualFixtures = try ManualFixtureLoader.loadManualFixtures(
+                from: config.fixturesDir.map { $0.appendingPathComponent("manuals", isDirectory: true) }
+                    ?? EvalLayout.manualsDir(),
+                requireRecording: true,
+                filter: config.fixturesFilter
+            )
+        } catch {
+            return .configError("manual fixtures: \(error)")
+        }
+        var manualDocs: [ManualDocMetrics] = []
+        for fixture in manualFixtures {
+            do {
+                let extracted = try await ManualEvalHarness.runManualFixture(
+                    fixture, source: .replay(recording: fixture.recordingURL),
+                    usageCounter: usage
+                )
+                let score = ManualScorer.score(
+                    gold: fixture.gold, proposed: extracted.proposed,
+                    pageTexts: extracted.pageTexts
+                )
+                manualDocs.append(ManualDocMetrics(
+                    fixture: fixture.name, score: score,
+                    drafted: extracted.drafted, confirmedRows: extracted.confirmedRows,
+                    failure: extracted.failureMessage
+                ))
+            } catch {
+                // Visible refusal, never a silently green axis.
+                manualDocs.append(ManualDocMetrics(fixture: fixture.name, failure: "\(error)"))
+            }
+        }
+        let allGates = gateResults + ManualSuite.gates(manualDocs)
+        let passed = allGates.allSatisfy { $0.pass }
 
         let (actIn, actOut) = await usage.totals()
         let estIn = estimate.totalInput * repeats
@@ -218,14 +256,15 @@ public enum EvalRunner {
             fixtures: fixtures.count,
             metrics: agg,
             docs: docs,
-            gates: gateResults,
+            gates: allGates,
             lineErrorSpread: SuiteAggregator.lineErrorSpread(runsPerRepeat),
             estimatedInputTokens: estIn,
             estimatedOutputTokens: estOut,
             actualInputTokens: actIn,
             actualOutputTokens: actOut,
             estimatedCostUSD: estCost,
-            passed: passed
+            passed: passed,
+            manuals: manualDocs
         )
 
         if let jsonOut = config.jsonOut {

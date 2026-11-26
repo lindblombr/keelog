@@ -24,6 +24,7 @@ public struct Migration: Sendable {
 public enum Migrations {
     public static let all: [Migration] = [
         SchemaV1.migration,
+        SchemaV2.migration,
     ]
 }
 

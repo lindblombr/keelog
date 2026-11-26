@@ -5,7 +5,7 @@
       "invoice_header_extract"
     ],
     "response": {
-      "text": "{\"docClass\": \"finalInvoice\", \"classQuote\": \"INVOICE 2091\", \"classPage\": 1, \"header\": {\"vendor\": {\"value\": \"Harbor Point Marina\", \"quote\": \"HARBOR POINT MARINA\", \"page\": 1}, \"invoiceNo\": {\"value\": \"2091\", \"quote\": \"2091\", \"page\": 1}, \"date\": {\"value\": \"2026-08-01\", \"quote\": \"2026-08-01\", \"page\": 1}, \"subtotal\": {\"value\": null, \"quote\": \"SUBTOTAL None\", \"page\": null}, \"tax\": {\"value\": null, \"quote\": null, \"page\": null}, \"total\": {\"value\": 612.5, \"quote\": null, \"page\": null}, \"currency\": {\"value\": \"USD\", \"quote\": null, \"page\": null}, \"paymentStatus\": {\"value\": \"unknown\", \"quote\": null, \"page\": 2}}}",
+      "text": "{\"docClass\": \"finalInvoice\", \"classQuote\": \"INVOICE 2091\", \"classPage\": 1, \"header\": {\"vendor\": {\"value\": \"Harbor Point Marina\", \"quote\": \"HARBOR POINT MARINA\", \"page\": 1}, \"invoiceNo\": {\"value\": \"2091\", \"quote\": \"2091\", \"page\": 1}, \"date\": {\"value\": \"2026-08-01\", \"quote\": \"2026-08-01\", \"page\": 1}, \"subtotal\": {\"value\": null, \"quote\": null, \"page\": null}, \"tax\": {\"value\": null, \"quote\": null, \"page\": null}, \"total\": {\"value\": 612.5, \"quote\": null, \"page\": null}, \"currency\": {\"value\": \"USD\", \"quote\": null, \"page\": null}, \"paymentStatus\": {\"value\": \"unknown\", \"quote\": null, \"page\": null}}}",
       "json": null,
       "finishReason": "stop",
       "usage": {

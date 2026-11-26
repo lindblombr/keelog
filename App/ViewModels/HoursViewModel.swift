@@ -25,6 +25,10 @@ final class HoursViewModel {
     private let systems: SystemRepo
     private let vessels: VesselRepo
     private let settings: SettingsRepo
+    /// SchemaV2 link resolution: proposals batch by `hour_entries.document_id`
+    /// and the batch label is that document's stored filename — never a
+    /// parse of the provenance note text.
+    private let documents: DocumentRepo
     /// Clock seam (architecture §16) for the default reading date.
     private let now: @Sendable () -> Date
 
@@ -38,6 +42,8 @@ final class HoursViewModel {
     private(set) var boatSystems: [SystemNode] = []
     /// Every `hour_entries` row of the selected vessel (all systems).
     private(set) var allEntries: [HourEntry] = []
+    /// Stored filenames per document of the selected vessel (batch labels).
+    private(set) var documentNames: [UUID: String] = [:]
     private(set) var isLoading = false
     var loadError: String?
     var actionNote: String?
@@ -56,12 +62,14 @@ final class HoursViewModel {
         systems: SystemRepo,
         vessels: VesselRepo,
         settings: SettingsRepo,
+        documents: DocumentRepo,
         now: @escaping @Sendable () -> Date = { Date() }
     ) {
         self.hours = hours
         self.systems = systems
         self.vessels = vessels
         self.settings = settings
+        self.documents = documents
         self.now = now
     }
 
@@ -103,6 +111,9 @@ final class HoursViewModel {
         defer { isLoading = false }
         do {
             boatSystems = try await systems.list(vesselID: vesselID)
+            documentNames = Dictionary(
+                uniqueKeysWithValues: try await documents.list(vesselID: vesselID).map { ($0.id, $0.filename) }
+            )
             var entries: [HourEntry] = []
             for system in boatSystems {
                 entries += try await hours.timeline(vesselID: vesselID, systemID: system.id)
@@ -130,16 +141,22 @@ final class HoursViewModel {
             }
     }
 
-    /// Proposals bucketed per source document (note-parsed; see
-    /// `HourProposalGroup`) so each batch button names its invoice.
+    /// Proposals bucketed per SOURCE DOCUMENT LINK (SchemaV2
+    /// `hour_entries.document_id` — resolved through `DocumentRepo`, never
+    /// by parsing the note text) so each batch button names its invoice.
+    /// Rows with no link (manual/legacy proposals) land in one "direct"
+    /// bucket.
     var proposalGroups: [HourProposalGroup] {
         var groups: [String: HourProposalGroup] = [:]
         var order: [String] = []
         for entry in proposals {
-            let source = Self.sourceName(fromNote: entry.note)
-            let key = source ?? "direct"
+            let key = entry.documentId.map { "doc:\($0.uuidString)" } ?? "direct"
             if groups[key] == nil {
-                groups[key] = HourProposalGroup(id: key, sourceName: source, entries: [])
+                groups[key] = HourProposalGroup(
+                    id: key,
+                    sourceName: entry.documentId.flatMap { documentNames[$0] },
+                    entries: []
+                )
                 order.append(key)
             }
             groups[key]?.entries.append(entry)
@@ -444,14 +461,6 @@ final class HoursViewModel {
     /// stores it as the row note ("From page 4 of Invoice 9396.pdf").
     func provenanceQuote(for entry: HourEntry) -> String? {
         entry.note
-    }
-
-    /// Parse the source document out of a WI-008 provenance note.
-    static func sourceName(fromNote note: String?) -> String? {
-        guard let note else { return nil }
-        guard let range = note.range(of: " of ", options: .backwards) else { return nil }
-        let tail = String(note[range.upperBound...]).trimmed
-        return tail.isEmpty ? nil : tail
     }
 
     /// Whole readings drop the decimal ("412"); tenths keep one ("412.3").

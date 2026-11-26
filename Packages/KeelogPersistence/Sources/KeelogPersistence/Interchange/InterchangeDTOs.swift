@@ -364,6 +364,12 @@ struct HourEntryDTO: Codable, Sendable {
     var source: String?
     var note: String?
     var confirmed: Bool?
+    /// docs/05 §4.c addendum (WI-012 wave): additive optional uuid of the
+    /// document an *extracted* reading was proposed from. **Emitted only
+    /// when non-null** — absent (not `null`) so every pre-addendum export
+    /// stays byte-identical; import resolves it by uuid and degrades to
+    /// null + a soft report note when the reference cannot be honored.
+    var sourceDocumentId: String?
 
     static func from(_ h: HourEntry) -> HourEntryDTO {
         HourEntryDTO(
@@ -373,7 +379,8 @@ struct HourEntryDTO: Codable, Sendable {
             recordedOn: KeelogDate.formatDay(h.recordedOn),
             source: h.source.rawValue,
             note: h.note,
-            confirmed: h.confirmed
+            confirmed: h.confirmed,
+            sourceDocumentId: interchangeIDOpt(h.documentId)
         )
     }
 
@@ -386,6 +393,8 @@ struct HourEntryDTO: Codable, Sendable {
         b.putString("source", source)
         b.putString("note", note)
         b.putBool("confirmed", confirmed ?? false)
+        // Addendum rule: only-when-non-null, appended last (§1 key order).
+        if let sourceDocumentId { b.putString("sourceDocumentId", sourceDocumentId) }
         return b.node
     }
 }

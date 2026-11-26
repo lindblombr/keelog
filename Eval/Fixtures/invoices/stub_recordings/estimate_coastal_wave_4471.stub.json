@@ -5,7 +5,7 @@
       "invoice_header_extract"
     ],
     "response": {
-      "text": "{\"docClass\": \"estimate\", \"classQuote\": \"Accepted By: ______________________    Date: __________\", \"classPage\": 1, \"header\": {\"vendor\": {\"value\": \"Coastal Wave Marine\", \"quote\": \"ESTIMATE - COASTAL WAVE MARINE\", \"page\": 1}, \"invoiceNo\": {\"value\": \"4471\", \"quote\": \"4471\", \"page\": 1}, \"date\": {\"value\": \"2026-06-02\", \"quote\": \"2026-06-02\", \"page\": 1}, \"subtotal\": {\"value\": null, \"quote\": \"SUBTOTAL None\", \"page\": null}, \"tax\": {\"value\": null, \"quote\": null, \"page\": null}, \"total\": {\"value\": 1105.0, \"quote\": null, \"page\": null}, \"currency\": {\"value\": \"USD\", \"quote\": null, \"page\": null}, \"paymentStatus\": {\"value\": \"unknown\", \"quote\": null, \"page\": 2}}}",
+      "text": "{\"docClass\": \"estimate\", \"classQuote\": \"ESTIMATE #4471\", \"classPage\": 1, \"header\": {\"vendor\": {\"value\": \"Coastal Wave Marine\", \"quote\": \"ESTIMATE - COASTAL WAVE MARINE\", \"page\": 1}, \"invoiceNo\": {\"value\": \"4471\", \"quote\": \"4471\", \"page\": 1}, \"date\": {\"value\": \"2026-06-02\", \"quote\": \"2026-06-02\", \"page\": 1}, \"subtotal\": {\"value\": null, \"quote\": null, \"page\": null}, \"tax\": {\"value\": null, \"quote\": null, \"page\": null}, \"total\": {\"value\": 1105.0, \"quote\": null, \"page\": null}, \"currency\": {\"value\": \"USD\", \"quote\": null, \"page\": null}, \"paymentStatus\": {\"value\": \"unknown\", \"quote\": null, \"page\": null}}}",
       "json": null,
       "finishReason": "stop",
       "usage": {

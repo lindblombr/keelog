@@ -5,7 +5,7 @@
       "invoice_header_extract"
     ],
     "response": {
-      "text": "{\"docClass\": \"finalInvoice\", \"classQuote\": \"BALANCE DUE 747.10\", \"classPage\": 5, \"header\": {\"vendor\": {\"value\": \"Southeastern Marine Services\", \"quote\": \"SOUTHEASTERN MARINE SERVICES - REPAIR ORDER\", \"page\": 1}, \"invoiceNo\": {\"value\": \"DMS-5412\", \"quote\": \"DMS-5412\", \"page\": 1}, \"date\": {\"value\": \"2026-05-19\", \"quote\": \"2026-05-19\", \"page\": 1}, \"subtotal\": {\"value\": 709.5, \"quote\": \"SUBTOTAL 709.5\", \"page\": 2}, \"tax\": {\"value\": 37.6, \"quote\": null, \"page\": null}, \"total\": {\"value\": 747.1, \"quote\": null, \"page\": null}, \"currency\": {\"value\": \"USD\", \"quote\": null, \"page\": null}, \"paymentStatus\": {\"value\": \"unpaid\", \"quote\": \"Payment status: UNPAID net 30\", \"page\": 2}}}",
+      "text": "{\"docClass\": \"finalInvoice\", \"classQuote\": \"BALANCE DUE 747.10\", \"classPage\": 5, \"header\": {\"vendor\": {\"value\": \"Southeastern Marine Services\", \"quote\": \"SOUTHEASTERN MARINE SERVICES - REPAIR ORDER\", \"page\": 1}, \"invoiceNo\": {\"value\": \"DMS-5412\", \"quote\": \"DMS-5412\", \"page\": 1}, \"date\": {\"value\": \"2026-05-19\", \"quote\": \"2026-05-19\", \"page\": 1}, \"subtotal\": {\"value\": 709.5, \"quote\": \"SUBTOTAL 709.50\", \"page\": 5}, \"tax\": {\"value\": 37.6, \"quote\": null, \"page\": null}, \"total\": {\"value\": 747.1, \"quote\": null, \"page\": null}, \"currency\": {\"value\": \"USD\", \"quote\": null, \"page\": null}, \"paymentStatus\": {\"value\": \"unpaid\", \"quote\": \"Payment status: UNPAID net 30\", \"page\": 5}}}",
       "json": null,
       "finishReason": "stop",
       "usage": {

@@ -13,6 +13,7 @@ let package = Package(
     products: [
         .library(name: "KeelogEvalKit", targets: ["KeelogEvalKit"]),
         .executable(name: "keelog-eval", targets: ["keelog-eval"]),
+        .executable(name: "keelog-manual-recordings", targets: ["keelog-manual-recordings"]),
     ],
     dependencies: [
         .package(path: "../KeelogDomain"),
@@ -32,6 +33,10 @@ let package = Package(
         .executableTarget(
             name: "keelog-eval",
             dependencies: ["KeelogEvalKit"]
+        ),
+        .executableTarget(
+            name: "keelog-manual-recordings",
+            dependencies: ["KeelogEvalKit", "KeelogPipelines"]
         ),
         .testTarget(
             name: "KeelogEvalKitTests",

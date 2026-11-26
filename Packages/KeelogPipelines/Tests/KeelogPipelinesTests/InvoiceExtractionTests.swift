@@ -74,6 +74,9 @@ struct InvoiceExtractionTests {
         #expect(hourRows.allSatisfy { !$0.confirmed })
         #expect(hourRows.first { $0.systemId == ex.systems["port"]?.id }?.hours == 412.3)
         #expect(hourRows.first { $0.systemId == ex.systems["genset"]?.id }?.hours == 431.7)
+        // SchemaV2: every hour proposal carries the source-document link
+        // (the Hours view batches by this id, never by note text).
+        #expect(hourRows.allSatisfy { $0.documentId == doc.id })
 
         // Raw payloads + promptVersion persisted (§12, docs/04 §5.3).
         let parsed = try envelope(of: doc)
@@ -153,7 +156,12 @@ struct InvoiceExtractionTests {
         let result = try await runExtract(ex, fixture: "estimate_coastal_wave_4471.pdf")
         let doc = try #require(result.document)
         #expect(doc.docClass == .estimate)
-        #expect(doc.classBasis?.quote?.contains("Accepted By") == true)
+        // Class quote comes from the regenerated recording (per-fixture
+        // page + strict contiguous provenance, ENV-NOTES 2026-11-26): the
+        // signature block is reordered by PDFKit, so the recorded span is
+        // "ESTIMATE #4471" on page 1.
+        #expect(doc.classBasis?.quote?.contains("ESTIMATE #4471") == true)
+        #expect(doc.classBasis?.page == 1)
         let items = try await ex.workItems.list(documentID: doc.id)
         #expect(items.count == 3)
         #expect(items.allSatisfy { $0.state == .pendingEstimate })

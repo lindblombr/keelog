@@ -5,7 +5,7 @@
       "invoice_header_extract"
     ],
     "response": {
-      "text": "{\"docClass\": \"deposit\", \"classQuote\": \"Deposit against estimate #4471\", \"classPage\": 1, \"header\": {\"vendor\": {\"value\": \"Coastal Wave Marine\", \"quote\": \"DEPOSIT RECEIPT - COASTAL WAVE MARINE\", \"page\": 1}, \"invoiceNo\": {\"value\": \"R-2214\", \"quote\": \"R-2214\", \"page\": 1}, \"date\": {\"value\": \"2026-06-03\", \"quote\": \"2026-06-03\", \"page\": 1}, \"subtotal\": {\"value\": null, \"quote\": \"SUBTOTAL None\", \"page\": null}, \"tax\": {\"value\": null, \"quote\": null, \"page\": null}, \"total\": {\"value\": 500.0, \"quote\": null, \"page\": null}, \"currency\": {\"value\": \"USD\", \"quote\": null, \"page\": null}, \"paymentStatus\": {\"value\": \"paid\", \"quote\": \"PAID by card 06/03/2026\", \"page\": 2}}}",
+      "text": "{\"docClass\": \"deposit\", \"classQuote\": \"Deposit against estimate #4471\", \"classPage\": 1, \"header\": {\"vendor\": {\"value\": \"Coastal Wave Marine\", \"quote\": \"DEPOSIT RECEIPT - COASTAL WAVE MARINE\", \"page\": 1}, \"invoiceNo\": {\"value\": \"R-2214\", \"quote\": \"R-2214\", \"page\": 1}, \"date\": {\"value\": \"2026-06-03\", \"quote\": \"2026-06-03\", \"page\": 1}, \"subtotal\": {\"value\": null, \"quote\": null, \"page\": null}, \"tax\": {\"value\": null, \"quote\": null, \"page\": null}, \"total\": {\"value\": 500.0, \"quote\": null, \"page\": null}, \"currency\": {\"value\": \"USD\", \"quote\": null, \"page\": null}, \"paymentStatus\": {\"value\": \"paid\", \"quote\": \"PAID by card 06/03/2026\", \"page\": 1}}}",
       "json": null,
       "finishReason": "stop",
       "usage": {

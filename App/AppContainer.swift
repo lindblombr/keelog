@@ -212,7 +212,8 @@ final class AppContainer {
             settings: settings, documentStore: documentStore
         )
         self.hoursVM = HoursViewModel(
-            hours: hours, systems: systems, vessels: vessels, settings: settings
+            hours: hours, systems: systems, vessels: vessels, settings: settings,
+            documents: documents
         )
     }
 }

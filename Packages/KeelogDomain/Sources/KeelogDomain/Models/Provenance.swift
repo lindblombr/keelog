@@ -15,19 +15,27 @@ public struct Provenance: Codable, Sendable, Hashable {
     /// Web-sourced suggestions only (FR-6).
     public var url: String?
     public var sourceName: String?
+    /// WI-012 quote-verification flag: false records an extraction quote
+    /// that could NOT be located in the source text at insertion time
+    /// (FR-6 AC). nil = never checked (user-authored rows, pre-WI-012 data).
+    /// Stored-column-local: like `classBasis`, the JSON interchange spec
+    /// §4 does not carry it, so a file round trip drops the flag.
+    public var quoteVerified: Bool?
 
     public init(
         documentId: UUID? = nil,
         page: Int? = nil,
         quote: String? = nil,
         url: String? = nil,
-        sourceName: String? = nil
+        sourceName: String? = nil,
+        quoteVerified: Bool? = nil
     ) {
         self.documentId = documentId
         self.page = page
         self.quote = quote
         self.url = url
         self.sourceName = sourceName
+        self.quoteVerified = quoteVerified
     }
 
     enum CodingKeys: String, CodingKey {
@@ -36,6 +44,7 @@ public struct Provenance: Codable, Sendable, Hashable {
         case quote
         case url
         case sourceName
+        case quoteVerified
     }
 }
 

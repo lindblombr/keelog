@@ -109,6 +109,11 @@ public struct HourEntry: Codable, Sendable, Identifiable, Hashable {
     public var id: UUID
     public var vesselId: UUID
     public var systemId: UUID
+    /// SchemaV2 (WI-012 bundled ticket): the document an *extracted*
+    /// reading came from (nullable FK `hour_entries.document_id`). The
+    /// Hours view batches proposals by this link instead of parsing the
+    /// provenance note; manual rows carry nil.
+    public var documentId: UUID?
     public var hours: Double
     /// Date of the meter reading (`recorded_on`, exported as YYYY-MM-DD).
     public var recordedOn: Date
@@ -121,6 +126,7 @@ public struct HourEntry: Codable, Sendable, Identifiable, Hashable {
         id: UUID = UUID(),
         vesselId: UUID,
         systemId: UUID,
+        documentId: UUID? = nil,
         hours: Double,
         recordedOn: Date,
         source: Source,
@@ -130,6 +136,7 @@ public struct HourEntry: Codable, Sendable, Identifiable, Hashable {
         self.id = id
         self.vesselId = vesselId
         self.systemId = systemId
+        self.documentId = documentId
         self.hours = hours
         self.recordedOn = recordedOn
         self.source = source
@@ -141,6 +148,7 @@ public struct HourEntry: Codable, Sendable, Identifiable, Hashable {
         case id
         case vesselId
         case systemId
+        case documentId
         case hours
         case recordedOn
         case source

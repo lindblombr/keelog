@@ -3,17 +3,11 @@ import Foundation
 /// Deterministic quote verification (docs/04 §5.2: "checked by code, not a
 /// judge"; §5.4 gate `provenance_validity = 1.0`).
 ///
-/// Two-tier policy, both tiers fully deterministic:
-///
-/// * **Work-item line claims** (`pageStrict == true`, docs/04 §5.2 wording):
-///   the quote's token run must appear as a *contiguous* token subsequence of
-///   the *cited* page.
-/// * **Header / class claims** (`pageStrict == false`): header blocks span
-///   multi-column layout and totals pages, so the tier is a
-///   no-fabrication check — contiguous on the cited page, else an *ordered
-///   token subsequence* of the cited page (PDFKit text order reflows across
-///   columns), else present on any page of the document (cited-page mismatch
-///   recorded as a soft note, not a violation).
+/// ONE tier for every claim (ENV-NOTES ruling 2026-11-26: the old soft
+/// header/class tier is DELETED — recordings now cite the real totals page
+/// with printed-digit quotes, so line, header and class claims all use the
+/// same rule): the quote's token run must appear as a *contiguous* token
+/// subsequence of the *cited* page.
 ///
 /// Normalization: upper-case; comma thousands separators transparent
 /// ("1,352.41" ≡ "1352.41"); decimal points inside numbers kept, so numeric
@@ -83,15 +77,6 @@ public enum ProvenanceCheck {
         return false
     }
 
-    /// Every needle token appears in order (gaps allowed).
-    static func subsequence(_ haystack: [String], _ needle: [String]) -> Bool {
-        var next = 0
-        for token in haystack where next < needle.count && tokenEquals(token, needle[next]) {
-            next += 1
-        }
-        return next == needle.count
-    }
-
     /// `(y, m, d)` when the whole quote is exactly `YYYY-MM-DD`.
     static func isoParts(_ text: String) -> (Int, Int, Int)? {
         let t = text.trimmingCharacters(in: .whitespaces)
@@ -142,42 +127,11 @@ public enum ProvenanceCheck {
             guard !claim.quote.trimmingCharacters(in: .whitespaces).isEmpty, let page = claim.page
             else { res.skipped += 1; continue }
             res.checked += 1
-            if claim.pageStrict {
-                if quote(claim.quote, foundOn: pageIndex[page] ?? []) {
-                    res.found += 1
-                } else {
-                    res.violations.append("\(claim.field): “\(claim.quote)” not found on page \(page)")
-                }
-                continue
-            }
-            // Layout-spanning tier (header/class).
-            let q = normalizeTokens(claim.quote)
-            if containsRun(pageIndex[page] ?? [], q) { res.found += 1; continue }
-            if isoParts(claim.quote) != nil, pageContainsDate(pageIndex[page] ?? [], equal: isoParts(claim.quote)!) {
-                res.found += 1; continue
-            }
-            if subsequence(pageIndex[page] ?? [], q) {
+            if quote(claim.quote, foundOn: pageIndex[page] ?? []) {
                 res.found += 1
-                res.notes.append("\(claim.field): quote spans reflowed layout on page \(page)")
-                continue
+            } else {
+                res.violations.append("\(claim.field): “\(claim.quote)” not found on page \(page)")
             }
-            if let other = pageIndex.keys.sorted().first(where: { $0 != page && containsRun(pageIndex[$0] ?? [], q) }) {
-                res.found += 1
-                res.notes.append("\(claim.field): cited page \(page), quote found on page \(other)")
-                continue
-            }
-            if let other = pageIndex.keys.sorted().first(where: { $0 != page && subsequence(pageIndex[$0] ?? [], q) }) {
-                res.found += 1
-                res.notes.append("\(claim.field): cited page \(page), quote spans reflowed layout on page \(other)")
-                continue
-            }
-            if isoParts(claim.quote) != nil,
-               let other = pageIndex.keys.sorted().first(where: { $0 != page && pageContainsDate(pageIndex[$0] ?? [], equal: isoParts(claim.quote)!) }) {
-                res.found += 1
-                res.notes.append("\(claim.field): cited page \(page), equal date found on page \(other)")
-                continue
-            }
-            res.violations.append("\(claim.field): “\(claim.quote)” not found in document (cited page \(page))")
         }
         return res
     }

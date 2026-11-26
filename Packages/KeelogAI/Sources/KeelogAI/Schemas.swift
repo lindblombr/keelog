@@ -94,3 +94,29 @@ public enum MaintenanceChunkSchema {
         ])
     )
 }
+
+/// Web schedule-lookup payload (arch §7 step 5, FR-6 opt-in path): one
+/// suggested trigger set for an item the manual left open, with the web
+/// provenance the review queue must show. `url` + `sourceName` are the
+/// plain-language trail ("always shows you where it found something");
+/// `note` is the one-line plain explanation the card asks for, never a
+/// bare number without a source.
+public enum ScheduleSuggestionSchema {
+    public static let schema = JSONSchema(
+        name: "schedule_suggestion",
+        description: "A maintenance interval found on the web for one item, with its source",
+        root: Schema.object([
+            ("interval", Schema.object([
+                ("months", Schema.nullable(Schema.integer("Interval in months"))),
+                ("hours", Schema.nullable(Schema.number("Interval in engine hours"))),
+                ("calendarMonth", Schema.nullable(
+                    Schema.integer("Calendar trigger month, 1-12"))),
+            ], description: "Stated trigger set; nulls where unstated")),
+            ("url", Schema.nullable(Schema.string("Page the interval was read from"))),
+            ("sourceName", Schema.nullable(Schema.string(
+                "Plain name of the site or publisher, e.g. 'manufacturer service bulletins'"))),
+            ("note", Schema.nullable(Schema.string(
+                "One plain sentence saying what the source says"))),
+        ])
+    )
+}
