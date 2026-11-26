@@ -157,6 +157,13 @@ public struct AnthropicClient: ProviderClient {
         if let system = req.system {
             body["system"] = .string(system)
         }
+        // Keelog's jobs are deterministic JSON extraction — extended
+        // thinking only risks the answer budget. Explicit "disabled" is a
+        // spec enum member (no-op on Anthropic, whose default is off) and
+        // is honored by local reasoning-model relays (verified live 2026-
+        // 11-26: same invoice prompt, visible output appeared once the
+        // reasoning channel was off).
+        body["thinking"] = .object(["type": .string("disabled")])
         var tools: [JSONValue] = []
         if webSearch {
             tools.append(.object([

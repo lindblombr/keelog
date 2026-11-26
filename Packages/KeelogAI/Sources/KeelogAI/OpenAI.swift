@@ -120,6 +120,14 @@ public struct OpenAIClient: ProviderClient {
             "messages": .array(messages),
             "model": .string(model),
         ]
+        // Reasoning-channel off: honored by local relays (llama.cpp/omlx
+        // chat-template extension), ignored by hosted OpenAI's tolerant
+        // parser. Extraction JSON never needs hidden deliberation, and on
+        // reasoning models it eats the whole answer budget (live-verified
+        // 2026-11-26).
+        body["chat_template_kwargs"] = .object([
+            "enable_thinking": .bool(false),
+        ])
         if let schema = req.schema {
             body["response_format"] = .object([
                 "json_schema": .object([

@@ -364,8 +364,17 @@ public actor JobQueue {
             }
         }
 
-        if finalState == .failed, let rawPayload {
-            await persistRawPayloadReference(jobID: jobID, raw: rawPayload)
+        if finalState == .failed {
+            // Permanent diagnosis trail (§12 spirit): the copy the owner
+            // sees is intentionally vague; the log carries the evidence.
+            let raw = rawPayload ?? ""
+            let head = String(raw.prefix(240)).replacingOccurrences(of: "\n", with: " ")
+            Self.log.error(
+                "job failed id=\(jobID.uuidString, privacy: .public) error=\(Self.redact(errorText ?? ""), privacy: .public) rawBytes=\(raw.utf8.count, privacy: .public) rawHead=\(Self.redact(head), privacy: .public)"
+            )
+            if let rawPayload {
+                await persistRawPayloadReference(jobID: jobID, raw: rawPayload)
+            }
         }
 
         if var job = try? await repo.fetch(id: jobID) {

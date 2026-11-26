@@ -57,6 +57,7 @@ struct OpenAIWireTests {
         #expect(capture.header("content-type") == "application/json")
         let expectedBody: JSONValue = [
             "max_tokens": 32,
+            "chat_template_kwargs": ["enable_thinking": false],
             "messages": [["content": "Hello", "role": "user"]],
             "model": "gpt-keelog-test",
         ]
@@ -84,6 +85,7 @@ struct OpenAIWireTests {
         let capture = onlyCapture(host)
         let expectedBody: JSONValue = [
             "max_tokens": 1234,
+            "chat_template_kwargs": ["enable_thinking": false],
             "messages": [
                 ["content": "You read boat manuals.", "role": "system"],
                 ["content": "Chunk 3 follows.", "role": "user"],
@@ -125,6 +127,7 @@ struct OpenAIWireTests {
         let capture = onlyCapture(host)
         let expectedBody: JSONValue = [
             "max_tokens": 64,
+            "chat_template_kwargs": ["enable_thinking": false],
             "messages": [
                 ["content": "before", "role": "user"],
                 ["content": "ok", "role": "assistant"],
@@ -155,6 +158,7 @@ struct OpenAIWireTests {
         let capture = onlyCapture(host)
         let expectedBody: JSONValue = [
             "max_tokens": 512,
+            "chat_template_kwargs": ["enable_thinking": false],
             "messages": [["content": [
                 ["text": "extract", "type": "text"],
                 ["file": [

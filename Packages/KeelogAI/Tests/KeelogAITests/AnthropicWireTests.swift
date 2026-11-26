@@ -61,6 +61,7 @@ struct AnthropicWireTests {
         #expect(capture.header("content-type") == "application/json")
         let expectedBody: JSONValue = [
             "max_tokens": 32,
+            "thinking": ["type": "disabled"],
             "messages": [["content": [["text": "Hello", "type": "text"]], "role": "user"]],
             "model": "claude-keelog-test",
         ]
@@ -91,6 +92,7 @@ struct AnthropicWireTests {
         let capture = onlyCapture(host)
         let expectedBody: JSONValue = [
             "max_tokens": 4096,
+            "thinking": ["type": "disabled"],
             "messages": [["content": [["text": "chunk", "type": "text"]], "role": "user"]],
             "model": "claude-keelog-test",
             "system": "Learn schedules.",
@@ -125,6 +127,7 @@ struct AnthropicWireTests {
         let capture = onlyCapture(host)
         let expectedBody: JSONValue = [
             "max_tokens": 16,
+            "thinking": ["type": "disabled"],
             "messages": [["content": [
                 ["text": "look", "type": "text"],
                 ["source": [
@@ -152,6 +155,7 @@ struct AnthropicWireTests {
         let capture = onlyCapture(host)
         let expectedBody: JSONValue = [
             "max_tokens": 16,
+            "thinking": ["type": "disabled"],
             "messages": [["content": [
                 ["text": "learn", "type": "text"],
                 ["source": [
@@ -185,6 +189,7 @@ struct AnthropicWireTests {
         #expect(capture.header("x-api-key") == "sk-ant-test-0123456789")
         let expectedBody: JSONValue = [
             "max_tokens": 256,
+            "thinking": ["type": "disabled"],
             "messages": [["content": [
                 ["text": "interval online?", "type": "text"],
             ], "role": "user"]],
