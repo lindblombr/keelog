@@ -1,0 +1,89 @@
+{
+  "fixture": "southeastern_ro_5412",
+  "document": "southeastern_ro_5412.pdf",
+  "docClass": "finalInvoice",
+  "textLayer": true,
+  "header": {
+    "vendor": "Southeastern Marine Services",
+    "invoiceNo": "DMS-5412",
+    "date": "2026-05-19",
+    "subtotal": 709.5,
+    "tax": 37.6,
+    "total": 747.1,
+    "paymentStatus": "unpaid"
+  },
+  "lines": [
+    {
+      "desc": "RAW WATER PUMP - PORT",
+      "part": "82-8262",
+      "system": "engine",
+      "taskCode": "cooling_pump",
+      "cost": 189.0,
+      "isMaintenance": true,
+      "page": 4
+    },
+    {
+      "desc": "ELBOW INSPECTION - PORT",
+      "part": null,
+      "system": "engine",
+      "taskCode": "exhaust_manifold_service",
+      "cost": 220.0,
+      "isMaintenance": true,
+      "page": 4
+    },
+    {
+      "desc": "GENSET OIL AND FILTER",
+      "part": null,
+      "system": "genset",
+      "taskCode": "oil_change",
+      "cost": 121.5,
+      "isMaintenance": true,
+      "page": 4
+    },
+    {
+      "desc": "SHAFT BEARING CHECK - STBD",
+      "part": null,
+      "system": "engine",
+      "taskCode": "ujoint_service",
+      "cost": 96.0,
+      "isMaintenance": true,
+      "page": 4
+    },
+    {
+      "desc": "HULL ANODE REPLACEMENT",
+      "part": null,
+      "system": "hull",
+      "taskCode": "anode_service",
+      "cost": 57.0,
+      "isMaintenance": true,
+      "page": 4
+    },
+    {
+      "desc": "SHOP SUPPLIES",
+      "part": null,
+      "system": null,
+      "taskCode": "other",
+      "cost": 26.0,
+      "isMaintenance": false,
+      "page": 4
+    }
+  ],
+  "hours": [
+    {
+      "system": "PORT ENGINE",
+      "systemKind": "engine",
+      "value": 433.9,
+      "page": 2
+    },
+    {
+      "system": "GENSET",
+      "systemKind": "genset",
+      "value": 389.6,
+      "page": 3
+    }
+  ],
+  "bookkeeping": [
+    "SHOP SUPPLIES"
+  ],
+  "totalRelationNote": "\u03a3(lines+bookkeeping)=709.50 = subtotal; tax 37.60; total 747.10 unpaid; unit-record Odom/GENSET meters (L7)"
+}

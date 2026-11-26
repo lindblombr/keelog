@@ -1,0 +1,47 @@
+{
+  "fixture": "scanned_harbor_point_2091",
+  "document": "scanned_harbor_point_2091.pdf",
+  "docClass": "finalInvoice",
+  "textLayer": false,
+  "header": {
+    "vendor": "Harbor Point Marina",
+    "invoiceNo": "2091",
+    "date": "2026-08-01",
+    "subtotal": null,
+    "tax": null,
+    "total": 612.5,
+    "paymentStatus": "unknown"
+  },
+  "lines": [
+    {
+      "desc": "PUMP-OUT AND HULL RINSE",
+      "part": null,
+      "system": "hull",
+      "taskCode": "bottom_maintenance",
+      "cost": 185.0,
+      "isMaintenance": true,
+      "page": 1
+    },
+    {
+      "desc": "CLEAN AND INSPECT THROUGH-HULLS",
+      "part": null,
+      "system": "hull",
+      "taskCode": "through_hull",
+      "cost": 240.0,
+      "isMaintenance": true,
+      "page": 1
+    },
+    {
+      "desc": "REPLACE CUTLASS BEARING",
+      "part": null,
+      "system": "drivetrain",
+      "taskCode": "ujoint_service",
+      "cost": 187.5,
+      "isMaintenance": true,
+      "page": 1
+    }
+  ],
+  "hours": [],
+  "bookkeeping": [],
+  "totalRelationNote": "image-only page (no text layer): TOTAL 612.50 = \u03a3(3 maintenance lines)"
+}

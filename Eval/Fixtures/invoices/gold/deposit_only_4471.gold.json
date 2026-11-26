@@ -1,0 +1,29 @@
+{
+  "fixture": "deposit_only_4471",
+  "document": "deposit_only_4471.pdf",
+  "docClass": "deposit",
+  "textLayer": true,
+  "header": {
+    "vendor": "Coastal Wave Marine",
+    "invoiceNo": "R-2214",
+    "date": "2026-06-03",
+    "subtotal": null,
+    "tax": null,
+    "total": 500.0,
+    "paymentStatus": "paid"
+  },
+  "lines": [
+    {
+      "desc": "Deposit against estimate #4471",
+      "part": null,
+      "system": null,
+      "taskCode": "other",
+      "cost": 500.0,
+      "isMaintenance": false,
+      "page": 1
+    }
+  ],
+  "hours": [],
+  "bookkeeping": [],
+  "totalRelationNote": "single deposit line 500.00 = TOTAL COLLECTED (deposit class)"
+}

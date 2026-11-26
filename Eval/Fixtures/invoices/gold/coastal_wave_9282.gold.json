@@ -1,0 +1,172 @@
+{
+  "fixture": "coastal_wave_9282",
+  "document": "coastal_wave_9282.pdf",
+  "docClass": "finalInvoice",
+  "textLayer": true,
+  "header": {
+    "vendor": "Coastal Wave Marine",
+    "invoiceNo": "9282",
+    "date": "2026-04-08",
+    "subtotal": 1352.41,
+    "tax": 71.58,
+    "total": 1423.99,
+    "paymentStatus": "paid"
+  },
+  "lines": [
+    {
+      "desc": "ENGINE OIL CHANGE - PORT (VOLVO PENTA 5.7)",
+      "part": null,
+      "system": "engine",
+      "taskCode": "oil_change",
+      "cost": 189.5,
+      "isMaintenance": true,
+      "page": 1
+    },
+    {
+      "desc": "OIL FILTER - PORT",
+      "part": "875365",
+      "system": "engine",
+      "taskCode": "oil_change",
+      "cost": 38.25,
+      "isMaintenance": true,
+      "page": 1
+    },
+    {
+      "desc": "ENGINE OIL CHANGE - STARBOARD (VOLVO PENTA)",
+      "part": null,
+      "system": "engine",
+      "taskCode": "oil_change",
+      "cost": 189.5,
+      "isMaintenance": true,
+      "page": 1
+    },
+    {
+      "desc": "OIL FILTER - STARBOARD",
+      "part": "875365",
+      "system": "engine",
+      "taskCode": "oil_change",
+      "cost": 38.25,
+      "isMaintenance": true,
+      "page": 1
+    },
+    {
+      "desc": "RAW WATER IMPELLER - PORT",
+      "part": "18-6391",
+      "system": "engine",
+      "taskCode": "impeller",
+      "cost": 96.0,
+      "isMaintenance": true,
+      "page": 1
+    },
+    {
+      "desc": "RAW WATER IMPELLER - STBD",
+      "part": "18-6391",
+      "system": "engine",
+      "taskCode": "impeller",
+      "cost": 96.0,
+      "isMaintenance": true,
+      "page": 1
+    },
+    {
+      "desc": "EXHAUST MANIFOLD AND ELBOW - PORT",
+      "part": null,
+      "system": "engine",
+      "taskCode": "exhaust_manifold_service",
+      "cost": 214.0,
+      "isMaintenance": true,
+      "page": 2
+    },
+    {
+      "desc": "ZINC ANODE SET - HULL",
+      "part": null,
+      "system": "hull",
+      "taskCode": "anode_service",
+      "cost": 54.0,
+      "isMaintenance": true,
+      "page": 2
+    },
+    {
+      "desc": "TRANSDUCER REINSTALL - PORT",
+      "part": null,
+      "system": "engine",
+      "taskCode": "transducer_reinstall",
+      "cost": 74.5,
+      "isMaintenance": true,
+      "page": 2
+    },
+    {
+      "desc": "SHIFT CABLE ADJUSTER - STARBOARD",
+      "part": null,
+      "system": "engine",
+      "taskCode": "steering_service",
+      "cost": 122.75,
+      "isMaintenance": true,
+      "page": 2
+    },
+    {
+      "desc": "BILGE PUMP TEST AND CLEAN",
+      "part": null,
+      "system": "electrical",
+      "taskCode": "bilge_pump",
+      "cost": 85.0,
+      "isMaintenance": true,
+      "page": 2
+    },
+    {
+      "desc": "COOLANT HOSE - GENSET",
+      "part": null,
+      "system": "genset",
+      "taskCode": "other",
+      "cost": 77.66,
+      "isMaintenance": true,
+      "page": 2
+    },
+    {
+      "desc": "SERVICE CALL",
+      "part": null,
+      "system": null,
+      "taskCode": "other",
+      "cost": 45.0,
+      "isMaintenance": false,
+      "page": 2
+    },
+    {
+      "desc": "SHOP SUPPLIES",
+      "part": null,
+      "system": null,
+      "taskCode": "other",
+      "cost": 32.0,
+      "isMaintenance": false,
+      "page": 2
+    },
+    {
+      "desc": "CONVENIENCE FEE",
+      "part": null,
+      "system": null,
+      "taskCode": "other",
+      "cost": 0.0,
+      "isMaintenance": false,
+      "page": 2
+    }
+  ],
+  "hours": [
+    {
+      "system": "PORT ENGINE",
+      "systemKind": "engine",
+      "value": 412.3,
+      "page": 2
+    },
+    {
+      "system": "GENSET",
+      "systemKind": "genset",
+      "value": 431.7,
+      "page": 2
+    }
+  ],
+  "bookkeeping": [
+    "SERVICE CALL",
+    "SHOP SUPPLIES",
+    "CONVENIENCE FEE"
+  ],
+  "totalRelationNote": "\u03a3(12 maintenance lines)=1275.41 + bookkeeping 77.00 = subtotal 1352.41; tax 71.58; total 1423.99; BALANCE DUE $0.00 (paid)"
+}

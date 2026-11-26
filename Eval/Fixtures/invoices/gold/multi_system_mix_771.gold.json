@@ -1,0 +1,95 @@
+{
+  "fixture": "multi_system_mix_771",
+  "document": "multi_system_mix_771.pdf",
+  "docClass": "finalInvoice",
+  "textLayer": true,
+  "header": {
+    "vendor": "Chesapeake Boatworks",
+    "invoiceNo": "771",
+    "date": "2026-07-11",
+    "subtotal": 897.0,
+    "tax": null,
+    "total": 897.0,
+    "paymentStatus": "unpaid"
+  },
+  "lines": [
+    {
+      "desc": "THERMOSTAT AND HOSE - PORT",
+      "part": null,
+      "system": "engine",
+      "taskCode": "other",
+      "cost": 142.25,
+      "isMaintenance": true,
+      "page": 1
+    },
+    {
+      "desc": "WATER SEPARATOR - STBD",
+      "part": null,
+      "system": "engine",
+      "taskCode": "fuel_filter",
+      "cost": 118.0,
+      "isMaintenance": true,
+      "page": 1
+    },
+    {
+      "desc": "GENSET COOLANT FLUSH",
+      "part": null,
+      "system": "genset",
+      "taskCode": "other",
+      "cost": 96.5,
+      "isMaintenance": true,
+      "page": 1
+    },
+    {
+      "desc": "THROUGH-HULL INSPECTION - HULL",
+      "part": null,
+      "system": "hull",
+      "taskCode": "through_hull",
+      "cost": 210.0,
+      "isMaintenance": true,
+      "page": 1
+    },
+    {
+      "desc": "BONDING WIRE REPAIR - HULL",
+      "part": null,
+      "system": "hull",
+      "taskCode": "bonding_repair",
+      "cost": 74.75,
+      "isMaintenance": true,
+      "page": 1
+    },
+    {
+      "desc": "NAV LIGHT REWIRE - ELECTRICAL",
+      "part": null,
+      "system": "electrical",
+      "taskCode": "electrical_service",
+      "cost": 132.0,
+      "isMaintenance": true,
+      "page": 1
+    },
+    {
+      "desc": "MARINA FEE",
+      "part": null,
+      "system": null,
+      "taskCode": "other",
+      "cost": 60.0,
+      "isMaintenance": false,
+      "page": 1
+    },
+    {
+      "desc": "FUEL",
+      "part": null,
+      "system": null,
+      "taskCode": "other",
+      "cost": 45.0,
+      "isMaintenance": false,
+      "page": 1
+    }
+  ],
+  "hours": [],
+  "bookkeeping": [
+    "MARINA FEE",
+    "FUEL"
+  ],
+  "totalRelationNote": "\u03a3(printed items)=878.50 vs subtotal 897.00 \u2192 $18.50 unexplained gap (yellow-flag fixture); \u03a3(maintenance)=773.50, bookkeeping=105.00"
+}

@@ -1,0 +1,71 @@
+{
+  "fixture": "sea_ray_280_manual",
+  "document": "sea_ray_280_manual.pdf",
+  "pageCount": 40,
+  "toc": [
+    { "title": "ENGINE - LUBRICATION", "page": 6 },
+    { "title": "ENGINE - COOLING", "page": 9 },
+    { "title": "GENERATOR - MAINTENANCE", "page": 14 },
+    { "title": "TRANSMISSION - FLUID", "page": 19 },
+    { "title": "HULL - CUTLESS BEARING", "page": 24 },
+    { "title": "SAFETY - BILGE", "page": 28 },
+    { "title": "WARRANTY APPENDIX", "page": 32 },
+    { "title": "WINTERIZATION", "page": 34 }
+  ],
+  "statements": [
+    {
+      "id": "oil",
+      "title": "Engine oil and filter",
+      "system": "engine",
+      "interval": { "kind": "hours", "value": 100.0, "monthsFallback": 12.0 },
+      "page": 6,
+      "quote": "Change the engine oil and filter every 100 operating hours or annually, whichever occurs first.",
+      "expectScheduled": true
+    },
+    {
+      "id": "impeller",
+      "title": "Raw-water pump impeller",
+      "system": "engine",
+      "interval": { "kind": "months", "value": 24.0, "monthsFallback": null },
+      "page": 9,
+      "quote": "Replace the raw-water pump impeller every two years.",
+      "expectScheduled": true
+    },
+    {
+      "id": "anode",
+      "title": "Genset zinc anode",
+      "system": "genset",
+      "interval": { "kind": "hours", "value": 250.0, "monthsFallback": null },
+      "page": 14,
+      "quote": "Replace the generator zinc anode every 250 operating hours.",
+      "expectScheduled": true
+    },
+    {
+      "id": "gearcase",
+      "title": "Transmission fluid and filter",
+      "system": "drivetrain",
+      "interval": { "kind": "hours", "value": 3000.0, "monthsFallback": null },
+      "page": 19,
+      "quote": "Change the transmission fluid and filter at or above 3000 operating hours.",
+      "expectScheduled": true
+    },
+    {
+      "id": "cutless",
+      "title": "Cutless bearing fittings",
+      "system": "drivetrain",
+      "interval": { "kind": "months", "value": 6.0, "monthsFallback": null },
+      "page": 24,
+      "quote": "Inspect and grease the cutless bearing fittings semiannually.",
+      "expectScheduled": true
+    },
+    {
+      "id": "float",
+      "title": "Bilge float switch",
+      "system": "electrical",
+      "interval": null,
+      "page": 28,
+      "quote": "The bilge pump float switch should be tested periodically by the owner.",
+      "expectScheduled": false
+    }
+  ]
+}

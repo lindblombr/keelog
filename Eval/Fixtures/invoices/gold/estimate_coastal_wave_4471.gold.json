@@ -1,0 +1,47 @@
+{
+  "fixture": "estimate_coastal_wave_4471",
+  "document": "estimate_coastal_wave_4471.pdf",
+  "docClass": "estimate",
+  "textLayer": true,
+  "header": {
+    "vendor": "Coastal Wave Marine",
+    "invoiceNo": "4471",
+    "date": "2026-06-02",
+    "subtotal": null,
+    "tax": null,
+    "total": 1105.0,
+    "paymentStatus": "unknown"
+  },
+  "lines": [
+    {
+      "desc": "REPLACE PORT EXHAUST ELBOW",
+      "part": null,
+      "system": "engine",
+      "taskCode": "exhaust_manifold_service",
+      "cost": 540.0,
+      "isMaintenance": true,
+      "page": 1
+    },
+    {
+      "desc": "REPLACE STBD EXHAUST ELBOW",
+      "part": null,
+      "system": "engine",
+      "taskCode": "exhaust_manifold_service",
+      "cost": 540.0,
+      "isMaintenance": true,
+      "page": 1
+    },
+    {
+      "desc": "SHOP SUPPLIES",
+      "part": null,
+      "system": null,
+      "taskCode": "other",
+      "cost": 45.0,
+      "isMaintenance": false,
+      "page": 1
+    }
+  ],
+  "hours": [],
+  "bookkeeping": [],
+  "totalRelationNote": "rows 1080.00+45.00 \u2260 ESTIMATED TOTAL 1105.00 (estimate, never counted as performed work \u2014 L2)"
+}
