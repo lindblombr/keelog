@@ -260,4 +260,26 @@ struct AnthropicWireTests {
         #expect(response.finishReason == .length)
         #expect(response.text == "{\"items\":[")
     }
+
+    // MARK: base-URL convention
+
+    @Test("base ending in /v1 does not double the path (user repro 2026-11-26)")
+    func baseWithV1NoDoubling() async throws {
+        let host = "an-v1base.invalid"
+        MockURLProtocol.register(host: host, replies: [
+            Self.messages(#"[{"text":"Pong","type":"text"}]"#)])
+        defer { MockURLProtocol.unregister(host: host) }
+
+        let client = AnthropicClient(
+            config: ProviderConfig(
+                baseURL: TestHelp.mockBase(host, path: "/v1"),   // the `…/v1` convention users type
+                apiKey: "«redacted:sk-…»",
+                defaultModel: "claude-keelog-test"),
+            session: TestHelp.mockSession())
+        _ = try await client.chat(
+            ChatRequest(messages: [ChatMessage(role: .user, text: "ping")], maxTokens: 8))
+
+        let capture = onlyCapture(host)
+        #expect(capture.url == "https://\(host)/v1/messages")   // NOT /v1/v1/messages
+    }
 }

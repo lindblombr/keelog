@@ -179,7 +179,16 @@ public struct ProviderTransport: Sendable {
         }
         var absolute = base.absoluteString
         while absolute.hasSuffix("/") { absolute = String(absolute.dropLast()) }
-        absolute += path
+        // Tolerate the `https://host/v1` base convention (the convention our
+        // own AI-helper example and every OpenAI-style config use): when the
+        // base already ends in /v1 and the adapter path re-opens with /v1/,
+        // don't double it. User repro 2026-11-26: a `…/v1` base on the
+        // Anthropic wire produced /v1/v1/messages → HTTP 404.
+        if path.hasPrefix("/v1/"), absolute.hasSuffix("/v1") {
+            absolute += path.dropFirst(3)
+        } else {
+            absolute += path
+        }
         guard let url = URL(string: absolute) else {
             throw KeelogError.provider(.transport("Endpoint URL could not be parsed."))
         }
