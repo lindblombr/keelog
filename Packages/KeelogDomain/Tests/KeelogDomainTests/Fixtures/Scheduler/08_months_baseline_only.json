@@ -1,0 +1,43 @@
+{
+ "name": "08_months_baseline_only",
+ "now": "2026-12-20",
+ "item": {
+  "id": "aaaaaaaa-0000-4000-8000-000000000008",
+  "vesselId": "11111111-1111-4111-8111-111111111111",
+  "systemId": "22222222-2222-4222-8222-222222222222",
+  "title": "months baseline only",
+  "detail": null,
+  "taskCode": null,
+  "partNumbers": null,
+  "intervalMonths": 12,
+  "intervalHours": null,
+  "dueMonth": null,
+  "warnDays": 30,
+  "baselineDate": "2026-01-10",
+  "baselineHours": null,
+  "snoozedUntil": null,
+  "basis": "manual",
+  "state": "confirmed",
+  "provenance": null,
+  "enabled": true
+ },
+ "matches": [],
+ "workItems": [],
+ "hourEntries": [],
+ "expect": {
+  "status": "due",
+  "nextDueDay": "2027-01-10",
+  "nextDueSource": "months",
+  "anchorSource": "baseline",
+  "anchorDay": "2026-01-10",
+  "anchorHours": null,
+  "anchorWorkItem": null,
+  "remainingHours": null,
+  "usageHoursTrailing90d": null,
+  "projected": false,
+  "partial": false,
+  "needsInputReason": null,
+  "warnWindowDays": 30,
+  "snoozed": false
+ }
+}

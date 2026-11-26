@@ -192,6 +192,12 @@ public struct MaintenanceItem: Codable, Sendable, Identifiable, Hashable {
     public var warnDays: Int
     public var baselineDate: Date?
     public var baselineHours: Double?
+    /// WI-013 "Snooze 30d": while `now < snoozedUntil` the status engine
+    /// presents computed `due`/`overdue` as `upcoming` (a warn adjustment
+    /// with a note, not a re-plan). Storage-local like `quoteVerified`:
+    /// the JSON interchange §4.d does not carry it, so exports/goldens
+    /// stay byte-identical (snoozes are device state, not vessel facts).
+    public var snoozedUntil: Date?
     public var basis: Basis
     public var state: State
     public var provenance: Provenance?
@@ -211,6 +217,7 @@ public struct MaintenanceItem: Codable, Sendable, Identifiable, Hashable {
         warnDays: Int = 30,
         baselineDate: Date? = nil,
         baselineHours: Double? = nil,
+        snoozedUntil: Date? = nil,
         basis: Basis,
         state: State,
         provenance: Provenance? = nil,
@@ -229,6 +236,7 @@ public struct MaintenanceItem: Codable, Sendable, Identifiable, Hashable {
         self.warnDays = warnDays
         self.baselineDate = baselineDate
         self.baselineHours = baselineHours
+        self.snoozedUntil = snoozedUntil
         self.basis = basis
         self.state = state
         self.provenance = provenance
@@ -261,6 +269,7 @@ public struct MaintenanceItem: Codable, Sendable, Identifiable, Hashable {
         case warnDays
         case baselineDate
         case baselineHours
+        case snoozedUntil
         case basis
         case state
         case provenance

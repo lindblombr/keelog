@@ -124,15 +124,15 @@ public struct MaintenanceRepo: Sendable {
     private static let columns =
         "id, vessel_id, system_id, title, detail, task_code, part_numbers,"
             + " interval_months, interval_hours, due_month, warn_days, baseline_date,"
-            + " baseline_hours, basis, state, provenance, enabled"
+            + " baseline_hours, snoozed_until, basis, state, provenance, enabled"
 
     @discardableResult
     public func insert(_ item: MaintenanceItem) async throws -> MaintenanceItem {
         try await db.run(
             "INSERT INTO maintenance_items(id, vessel_id, system_id, title, detail, task_code,"
                 + " part_numbers, interval_months, interval_hours, due_month, warn_days,"
-                + " baseline_date, baseline_hours, basis, state, provenance, enabled)"
-                + " VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);",
+                + " baseline_date, baseline_hours, snoozed_until, basis, state, provenance, enabled)"
+                + " VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);",
             params: [item.id.uuidString] + (try Self.bind(item))
         )
         return item
@@ -143,8 +143,8 @@ public struct MaintenanceRepo: Sendable {
         return try await db.runReturningChanges(
             "UPDATE maintenance_items SET vessel_id = ?, system_id = ?, title = ?, detail = ?,"
                 + " task_code = ?, part_numbers = ?, interval_months = ?, interval_hours = ?,"
-                + " due_month = ?, warn_days = ?, baseline_date = ?, baseline_hours = ?, basis = ?,"
-                + " state = ?, provenance = ?, enabled = ? WHERE id = ?;",
+                + " due_month = ?, warn_days = ?, baseline_date = ?, baseline_hours = ?,"
+                + " snoozed_until = ?, basis = ?, state = ?, provenance = ?, enabled = ? WHERE id = ?;",
             params: try Self.bind(item) + [item.id.uuidString]
         ) > 0
    }
@@ -199,6 +199,7 @@ public struct MaintenanceRepo: Sendable {
             try StoredJSON.encodeStringArray(item.partNumbers),
             item.intervalMonths, item.intervalHours, item.dueMonth, item.warnDays,
             item.baselineDate.map(KeelogDate.formatDay), item.baselineHours,
+            item.snoozedUntil.map(KeelogDate.formatDay),
             item.basis.rawValue, item.state.rawValue,
             try StoredJSON.encodeProvenance(item.provenance),
             item.enabled,
@@ -221,6 +222,7 @@ public struct MaintenanceRepo: Sendable {
             warnDays: try row.requireInt("warn_days", rowID: rowID),
             baselineDate: try row.optionalDay("baseline_date", rowID: rowID),
             baselineHours: try row.optionalDouble("baseline_hours", rowID: rowID),
+            snoozedUntil: try row.optionalDay("snoozed_until", rowID: rowID),
             basis: try row.requireEnum("basis", rowID: rowID, as: MaintenanceItem.Basis.self),
             state: try row.requireEnum("state", rowID: rowID, as: MaintenanceItem.State.self),
             provenance: try row.optionalProvenance("provenance", rowID: rowID),

@@ -1,0 +1,72 @@
+{
+ "name": "34_months_partial_hour_indeterminate",
+ "now": "2026-05-15",
+ "item": {
+  "id": "aaaaaaaa-0000-4000-8000-000000000022",
+  "vesselId": "11111111-1111-4111-8111-111111111111",
+  "systemId": "22222222-2222-4222-8222-222222222222",
+  "title": "months + missing hour data",
+  "detail": null,
+  "taskCode": null,
+  "partNumbers": null,
+  "intervalMonths": 3,
+  "intervalHours": 100,
+  "dueMonth": null,
+  "warnDays": 30,
+  "baselineDate": null,
+  "baselineHours": null,
+  "snoozedUntil": null,
+  "basis": "manual",
+  "state": "confirmed",
+  "provenance": null,
+  "enabled": true
+ },
+ "matches": [
+  {
+   "id": "cccccccc-0000-4000-8000-00000000001b",
+   "maintenanceItemId": "aaaaaaaa-0000-4000-8000-000000000022",
+   "workItemId": "bbbbbbbb-0000-4000-8000-00000000001d",
+   "method": "partNumber",
+   "score": 1.0,
+   "confirmed": true
+  }
+ ],
+ "workItems": [
+  {
+   "id": "bbbbbbbb-0000-4000-8000-00000000001d",
+   "vesselId": "11111111-1111-4111-8111-111111111111",
+   "systemId": "22222222-2222-4222-8222-222222222222",
+   "documentId": null,
+   "performedOn": "2026-04-01",
+   "description": "logged work 29",
+   "partNumber": null,
+   "qty": null,
+   "unitCost": null,
+   "lineCost": null,
+   "taskCode": null,
+   "state": "confirmed",
+   "isMaintenance": true,
+   "source": "manual",
+   "provenance": null,
+   "createdAt": "2026-01-01",
+   "updatedAt": "2026-01-01"
+  }
+ ],
+ "hourEntries": [],
+ "expect": {
+  "status": "upcoming",
+  "nextDueDay": "2026-07-01",
+  "nextDueSource": "months",
+  "anchorSource": "confirmedMatch",
+  "anchorDay": "2026-04-01",
+  "anchorHours": null,
+  "anchorWorkItem": "bbbbbbbb-0000-4000-8000-00000000001d",
+  "remainingHours": null,
+  "usageHoursTrailing90d": null,
+  "projected": false,
+  "partial": true,
+  "needsInputReason": null,
+  "warnWindowDays": 9,
+  "snoozed": false
+ }
+}

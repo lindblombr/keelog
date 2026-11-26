@@ -1,0 +1,103 @@
+{
+ "name": "28_hours_meter_reset_note",
+ "now": "2026-05-01",
+ "item": {
+  "id": "aaaaaaaa-0000-4000-8000-00000000001c",
+  "vesselId": "11111111-1111-4111-8111-111111111111",
+  "systemId": "22222222-2222-4222-8222-222222222222",
+  "title": "hours meter reset",
+  "detail": null,
+  "taskCode": null,
+  "partNumbers": null,
+  "intervalMonths": null,
+  "intervalHours": 100,
+  "dueMonth": null,
+  "warnDays": 30,
+  "baselineDate": null,
+  "baselineHours": null,
+  "snoozedUntil": null,
+  "basis": "manual",
+  "state": "confirmed",
+  "provenance": null,
+  "enabled": true
+ },
+ "matches": [
+  {
+   "id": "cccccccc-0000-4000-8000-000000000016",
+   "maintenanceItemId": "aaaaaaaa-0000-4000-8000-00000000001c",
+   "workItemId": "bbbbbbbb-0000-4000-8000-00000000001a",
+   "method": "partNumber",
+   "score": 1.0,
+   "confirmed": true
+  }
+ ],
+ "workItems": [
+  {
+   "id": "bbbbbbbb-0000-4000-8000-00000000001a",
+   "vesselId": "11111111-1111-4111-8111-111111111111",
+   "systemId": "22222222-2222-4222-8222-222222222222",
+   "documentId": null,
+   "performedOn": "2026-01-10",
+   "description": "logged work 26",
+   "partNumber": null,
+   "qty": null,
+   "unitCost": null,
+   "lineCost": null,
+   "taskCode": null,
+   "state": "confirmed",
+   "isMaintenance": true,
+   "source": "manual",
+   "provenance": null,
+   "createdAt": "2026-01-01",
+   "updatedAt": "2026-01-01"
+  }
+ ],
+ "hourEntries": [
+  {
+   "id": "dddddddd-0000-4000-8000-000000000012",
+   "vesselId": "11111111-1111-4111-8111-111111111111",
+   "systemId": "22222222-2222-4222-8222-222222222222",
+   "hours": 400,
+   "recordedOn": "2026-01-05",
+   "source": "manual",
+   "note": null,
+   "confirmed": true
+  },
+  {
+   "id": "dddddddd-0000-4000-8000-000000000013",
+   "vesselId": "11111111-1111-4111-8111-111111111111",
+   "systemId": "22222222-2222-4222-8222-222222222222",
+   "hours": 500,
+   "recordedOn": "2026-04-01",
+   "source": "manual",
+   "note": null,
+   "confirmed": true
+  },
+  {
+   "id": "dddddddd-0000-4000-8000-000000000014",
+   "vesselId": "11111111-1111-4111-8111-111111111111",
+   "systemId": "22222222-2222-4222-8222-222222222222",
+   "hours": 20,
+   "recordedOn": "2026-04-20",
+   "source": "manual",
+   "note": null,
+   "confirmed": true
+  }
+ ],
+ "expect": {
+  "status": "upcoming",
+  "nextDueDay": null,
+  "nextDueSource": null,
+  "anchorSource": "confirmedMatch",
+  "anchorDay": "2026-01-10",
+  "anchorHours": 400,
+  "anchorWorkItem": "bbbbbbbb-0000-4000-8000-00000000001a",
+  "remainingHours": 100,
+  "usageHoursTrailing90d": null,
+  "projected": false,
+  "partial": false,
+  "needsInputReason": null,
+  "warnWindowDays": null,
+  "snoozed": false
+ }
+}

@@ -25,6 +25,7 @@ public enum Migrations {
     public static let all: [Migration] = [
         SchemaV1.migration,
         SchemaV2.migration,
+        SchemaV3.migration,
     ]
 }
 

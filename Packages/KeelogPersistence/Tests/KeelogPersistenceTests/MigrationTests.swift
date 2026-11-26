@@ -130,6 +130,8 @@ private let expectedTables: [(table: String, columns: [Spec])] = [
         col("state", "TEXT", nn: true),
         col("provenance", "TEXT"),
         col("enabled", "INTEGER", nn: true, dflt: "1"),
+        // SchemaV3 (WI-013): additive ALTER lands physically last.
+        col("snoozed_until", "TEXT"),
     ]),
     ("parts_index", [
         col("id", "TEXT", pk: 1),
@@ -203,15 +205,15 @@ private func tableInfo(_ db: SQLDB, _ table: String) async throws -> [Spec] {
 
 // MARK: - Tests
 
-@Test("migrate v0→v2: version stamped, 15 tables, created_at ISO-8601 UTC")
+@Test("migrate v0→v3: version stamped, 15 tables, created_at ISO-8601 UTC")
 func migrateFreshDatabaseToV1() async throws {
     let db = try SQLDB.openMemory()
     #expect(try await db.currentSchemaVersion() == 0)
 
     let applied = try await db.migrate()
-    #expect(applied == [1, 2])
-    #expect(try await db.currentSchemaVersion() == 2)
-    #expect(try await db.scalar("SELECT value FROM meta WHERE key = 'schema_version';") == .text("2"))
+    #expect(applied == [1, 2, 3])
+    #expect(try await db.currentSchemaVersion() == 3)
+    #expect(try await db.scalar("SELECT value FROM meta WHERE key = 'schema_version';") == .text("3"))
 
     // created_at stamped on first migration, ISO-8601 UTC.
     let created = textOf(try await db.scalar("SELECT value FROM meta WHERE key = 'created_at';"))
@@ -230,7 +232,7 @@ func migrateFreshDatabaseToV1() async throws {
 
     // Migrations are idempotent: a second pass applies nothing.
     #expect(try await db.migrate().isEmpty)
-    #expect(try await db.currentSchemaVersion() == 2)
+    #expect(try await db.currentSchemaVersion() == 3)
     try await db.close()
 }
 
@@ -376,8 +378,8 @@ func failedMigrationRollsBack() async throws {
     }
     #expect(try await db.currentSchemaVersion() == 0)
     #expect(try await db.tableExists("ok") == false) // DDL inside the txn undone
-    // The real registry can still land cleanly afterwards (v1 then v2).
-    #expect(try await db.migrate() == [1, 2])
+    // The real registry can still land cleanly afterwards (v1 → v3).
+    #expect(try await db.migrate() == [1, 2, 3])
     try await db.close()
 }
 
@@ -418,7 +420,7 @@ func v1FileUpgradesToV2WithLiveData() async throws {
 
     // Re-open with the full registry: only v2 applies, the row survives.
     let db2 = try SQLDB(fileURL: url)
-    #expect(try await db2.migrate() == [2])
+    #expect(try await db2.migrate() == [2, 3])
     let fetched = try await HourRepo(db: db2).fetch(id: readingID)
     #expect(fetched?.hours == 123.5)
     #expect(fetched?.documentId == nil)
@@ -437,7 +439,7 @@ func migratedFileDatabaseReopensByteStable() async throws {
     // WAL is persistent in the file header once set (§5 line 114).
     #expect(try await db.scalar("PRAGMA journal_mode;") == .text("wal"))
     #expect(try await db.scalar("PRAGMA foreign_keys;") == .int(1))
-    #expect(try await db.migrate() == [1, 2])
+    #expect(try await db.migrate() == [1, 2, 3])
     // Write a row so the file is not a pristine empty schema, then close.
     try await insertVessel(db, id: "fixture-vessel")
     try await db.close()
@@ -449,7 +451,7 @@ func migratedFileDatabaseReopensByteStable() async throws {
 
     // Re-open, re-run migrate (must be a pure no-op), close: byte-stable.
     let db2 = try SQLDB(fileURL: url)
-    #expect(try await db2.currentSchemaVersion() == 2)
+    #expect(try await db2.currentSchemaVersion() == 3)
     #expect(try await db2.migrate().isEmpty)
     #expect(try await db2.scalar("PRAGMA integrity_check;") == .text("ok"))
     #expect(try await db2.scalar("SELECT name FROM vessels WHERE id = 'fixture-vessel';") == .text("Test Boat"))
