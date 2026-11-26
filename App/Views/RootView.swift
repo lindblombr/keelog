@@ -32,6 +32,7 @@ struct RootView: View {
 
     var body: some View {
         @Bindable var intake = container.intakeVM
+        @Bindable var manuals = container.manualsVM
 
         NavigationSplitView {
             List(selection: $selection) {
@@ -67,6 +68,12 @@ struct RootView: View {
         .sheet(item: $intake.pendingPrompt) { prompt in
             VesselPromptSheet(documentIDs: prompt.documentIDs, container: container)
         }
+        // WI-012b (FR-6 Flow C): the post-import "Learn vessel features?"
+        // offer, mounted at the root so it answers from any pane. Tapping
+        // Later (or nothing) changes nothing on disk.
+        .sheet(item: $manuals.pendingLearnOffer) { document in
+            ManualLearnSheet(viewModel: container.manualsVM, document: document, relearn: false)
+        }
         // FR-11: a big picture-mode read asks before it burns the
         // helper's allowance.
         .alert(
@@ -99,11 +106,11 @@ struct RootView: View {
     private var detail: some View {
         switch selection ?? .boats {
         case .boats: VesselsPlaceholderView()
-        case .review: ReviewQueueView()
+        case .review: ReviewPaneView()
         case .history: HistoryView()
         case .hours: HoursView()
         case .status: StatusPlaceholderView()
-        case .manuals: ManualsPlaceholderView()
+        case .manuals: ManualsView()
         case .jobs: JobsView()
         case .settings: SettingsView()
         }

@@ -94,17 +94,6 @@ struct StatusPlaceholderView: View {
     }
 }
 
-struct ManualsPlaceholderView: View {
-    var body: some View {
-        PlaceholderPane(
-            symbol: "book",
-            title: "Manuals",
-            note: "Import a manual and Keelog learns its maintenance schedules as a background job (the Jobs panel shows its progress).",
-            identifier: "placeholder-manuals"
-        )
-    }
-}
-
 private struct PlaceholderPane: View {
     let symbol: String
     let title: String

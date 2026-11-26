@@ -35,9 +35,16 @@ enum UserCopy {
     }
 
     /// "34/212 pages" style progress line; nil when the total is unknown.
+    /// The unit follows the job kind — manual learning reports progress in
+    /// PAGES (WI-012 contract), online lookups in items.
     static func jobProgress(_ job: JobRecord) -> String? {
+        let unit: String? = switch job.kind {
+        case .manualLearn: " pages"
+        case .scheduleLookup: " items"
+        case .invoiceExtract: nil
+        }
         guard job.progressTotal > 0 else { return job.progressDone > 0 ? "\(job.progressDone) done" : nil }
-        return "\(job.progressDone)/\(job.progressTotal)"
+        return "\(job.progressDone)/\(job.progressTotal)\(unit ?? "")"
     }
 
     // MARK: - Import outcome copy (FR-2)
@@ -316,5 +323,113 @@ enum UserCopy {
     static func confirmReadingsLabel(count: Int, from source: String?) -> String {
         guard let source else { return "Confirm \(count) new readings" }
         return "Confirm \(count) new reading\(count == 1 ? "" : "s") from \(source)"
+    }
+
+    // MARK: - Manual learning copy (WI-012b, FR-6)
+
+    static func manualKindBadge(_ manualKind: VesselDocument.ManualKind?) -> String {
+        switch manualKind {
+        case .owner: "Owner's manual"
+        case .engine: "Engine manual"
+        case .generator: "Generator manual"
+        case .parts: "Parts manual"
+        case .wiring: "Wiring diagram"
+        case .other, .none: "Manual"
+        }
+    }
+
+    /// Status pill for a manual in the Manuals list (learning-flavoured —
+    /// invoice rows keep their own review wording elsewhere).
+    static func manualStatusBadge(_ status: VesselDocument.DocumentStatus) -> String {
+        switch status {
+        case .pending: "Ready to learn"
+        case .queued: "Queued for learning"
+        case .running: "Learning now"
+        case .needsReview: "Drafts waiting for you"
+        case .done: "Learned"
+        case .failed: "Couldn't finish learning"
+        case .refusedDuplicate: "Already imported"
+        }
+    }
+
+    /// Offline cost-estimate chip, built from the page count alone
+    /// (rounds ≈ the chunked-read windows the background job will use).
+    static func costEstimateChip(pages: Int, rounds: Int) -> String {
+        "About \(pages) page\(pages == 1 ? "" : "s") — expect roughly \(rounds) read\(rounds == 1 ? "" : "s") by your AI helper"
+    }
+
+    static let manualLearnIntro =
+        "Keelog will read this manual in the background and draft maintenance schedules from it. Nothing changes on your boat list until you tap — every suggestion waits for you in Review."
+
+    /// FR-6 plain disclosure shown next to the (default-off) opt-in.
+    static let webLookupToggleLabel =
+        "Also look things up online if the manual doesn't say"
+    static let webLookupDisclosure =
+        "Keelog only searches the internet for items the manual leaves blank, and only with an AI helper that can search. Every online suggestion shows where it was found and still waits for your tap."
+    static let webLookupUnavailable =
+        "Online lookup needs an AI helper that can search the internet — the helper you chose can't. Pick one in Settings ▸ AI Helper, or start without online lookup."
+
+    static let learnQueuedNote =
+        "Learning queued — watch the Jobs tab for page-by-page progress."
+    static let needsBoatFirst =
+        "That manual needs a boat first — pick which boat it belongs to."
+    static let manualsLoadFailed =
+        "Keelog couldn't load your manuals right now. Your files are safe — try again in a moment."
+
+    static func learnFoundItems(_ count: Int) -> String {
+        guard count > 0 else {
+            return "Keelog read this manual but found no maintenance schedule to draft."
+        }
+        return "Keelog found \(count) maintenance item\(count == 1 ? "" : "s") in this manual — check them in the Review tab."
+    }
+
+    static func learnProgressText(_ done: Int, _ total: Int) -> String {
+        "\(done)/\(total) pages"
+    }
+
+    // MARK: - Maintenance review queue copy (WI-012b, FR-6)
+
+    /// Basis badge words (design FR-6: "Manual / Online / You").
+    static func maintenanceBasisBadge(_ basis: MaintenanceItem.Basis) -> String {
+        switch basis {
+        case .manual: "From the manual"
+        case .web: "From online lookup"
+        case .user: "You added this"
+        case .modelInferred: "Suggested — check the source"
+        }
+    }
+
+    static let quoteNotVerifiedBanner =
+        "Keelog couldn't find these words in the manual — please double-check before accepting."
+    static let informedConfirmToggleLabel =
+        "This quote wasn't found in the manual — are you sure you want to keep it anyway?"
+    static let informedConfirmBlockedNote =
+        "Tick the “are you sure” box first — Keelog never accepts an unverified quote without that tap."
+    static let unverifiedBadge = "unverified"
+
+    static let maintenanceGroupManual = "From your manual"
+    static let maintenanceGroupWeb = "From online lookup"
+    static let maintenanceGroupOther = "Other suggestions"
+    static let maintenanceGroupAccepted = "Accepted — part of your maintenance plan"
+    static let maintenanceLoadFailed =
+        "Keelog couldn't load the maintenance suggestions right now. Your data is safe — try again in a moment."
+    static let noTriggerWarning =
+        "No schedule trigger yet — add months, engine hours, or a month of the year so Keelog knows when it's due."
+
+    static func bulkAcceptLabel(_ count: Int) -> String {
+        "Accept all \(count) verified manual item\(count == 1 ? "" : "s")"
+    }
+
+    static func maintenanceAccepted(_ count: Int) -> String {
+        "Accepted \(count) maintenance item\(count == 1 ? "" : "s") — they're in your plan now."
+    }
+    static func maintenanceDiscarded(_ title: String) -> String {
+        "Discarded “\(title)” — it stays marked as discarded and never schedules anything."
+    }
+    static let maintenanceTriggerSaved = "Saved — that trigger is what Keelog will use."
+    static let maintenanceTriggerInvalid =
+        "Those numbers didn't look right — use positive months or hours, and a month between January and December."
+    static func openManualPage(_ page: Int?) -> String {
+        page.map { "Manual p.\($0)" } ?? "Open the manual"
     }
 }

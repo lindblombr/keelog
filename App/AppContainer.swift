@@ -33,6 +33,9 @@ final class AppContainer {
     let invoices: InvoiceRepo
     let workItems: WorkItemRepo
     let hours: HourRepo
+    let maintenance: MaintenanceRepo
+    let parts: PartsRepo
+    let chunks: LearnedChunkRepo
 
     let documentStore: DocumentStore
     let providerSettings: ProviderSettingsService
@@ -45,6 +48,8 @@ final class AppContainer {
     let settingsVM: SettingsViewModel
     let historyVM: HistoryViewModel
     let hoursVM: HoursViewModel
+    let manualsVM: ManualsViewModel
+    let maintenanceReviewVM: MaintenanceReviewModel
     let costGuard: CostGuardPromptCenter
 
     /// Full launch sequence (async: migration + taxonomy seed + resumeAll
@@ -79,6 +84,9 @@ final class AppContainer {
         let invoices = InvoiceRepo(db: db)
         let workItems = WorkItemRepo(db: db)
         let hours = HourRepo(db: db)
+        let maintenance = MaintenanceRepo(db: db)
+        let parts = PartsRepo(db: db)
+        let chunks = LearnedChunkRepo(db: db)
 
         let documentStore = DocumentStore(root: paths.documentsRoot)
         let providerSettings = ProviderSettingsService(db: db, secrets: secrets)
@@ -88,7 +96,9 @@ final class AppContainer {
         let costGuard = CostGuardPromptCenter()
         // Debug/Eval hook (documented in the WI-007 contract note, used by
         // the gated XCUITest): a recorded provider replay instead of live
-        // endpoints. Never set in normal use.
+        // endpoints. Never set in normal use. One fixture stands in for
+        // every pipeline kind (WI-012b: the manual UI test points it at the
+        // manual recording).
         let stubFile = environment["KEELOG_UI_STUB_FIXTURE"].flatMap {
             $0.isEmpty ? nil : URL(fileURLWithPath: $0)
         }
@@ -109,6 +119,41 @@ final class AppContainer {
             costGuard: CostGuardPromptCenter.guardPolicy(center: costGuard)
         )
         await jobQueue.register(kind: .invoiceExtract, handler: InvoiceExtraction.jobHandler(extractor))
+        // WI-012b: the `manualLearn` + `scheduleLookup` handlers, registered
+        // BEFORE resumeAll (WI-007 contract) so §11 resume-on-launch re-runs
+        // them too. The pipeline owns cancel-at-boundary; the App only
+        // enqueues (ManualsViewModel) and renders progress (JobsView).
+        let manualProvider: @Sendable () async -> ManualLearningPipeline.ProviderPlan? = {
+            if let stubFile, let stub = try? StubProvider(fixtureFile: stubFile) {
+                return .init(client: stub, capabilities: Capabilities(), visionModel: nil)
+            }
+            guard let plan = await AppContainer.extractionPlan(
+                settings: providerSettings, secrets: secrets
+            ) else { return nil }
+            return .init(client: plan.client, capabilities: plan.capabilities, visionModel: plan.visionModel)
+        }
+        let learner = ManualLearningPipeline(
+            deps: .init(
+                store: documentStore, documents: documents, systems: systems,
+                vessels: vessels, maintenance: maintenance, parts: parts,
+                chunks: chunks, queue: jobQueue
+            ),
+            provider: manualProvider,
+            costGuard: CostGuardPromptCenter.guardPolicy(center: costGuard)
+        )
+        await jobQueue.register(kind: .manualLearn, handler: ManualLearning.jobHandler(learner))
+        let lookup = ScheduleLookupPipeline(
+            deps: .init(
+                documents: documents, vessels: vessels, systems: systems,
+                maintenance: maintenance
+            ),
+            provider: {
+                let plan = await manualProvider()
+                guard let plan else { return nil }
+                return .init(client: plan.client, capabilities: plan.capabilities)
+            }
+        )
+        await jobQueue.register(kind: .scheduleLookup, handler: ScheduleLookup.jobHandler(lookup))
         _ = try await jobQueue.resumeAll()
 
         let intake = ImportPipeline(
@@ -124,6 +169,7 @@ final class AppContainer {
             vessels: vessels, systems: systems, documents: documents,
             jobRepo: jobRepo, settings: settings, taskCodes: taskCodes,
             invoices: invoices, workItems: workItems, hours: hours,
+            maintenance: maintenance, parts: parts, chunks: chunks,
             documentStore: documentStore, providerSettings: providerSettings,
             jobQueue: jobQueue, intake: intake, costGuard: costGuard
         )
@@ -132,6 +178,14 @@ final class AppContainer {
         // column re-resolves from HoursResolver, nothing is stored.
         container.hoursVM.onHoursChanged = { [weak container] in
             await container?.historyVM.reload()
+        }
+        // WI-012b (FR-6 Flow C): a manual that just landed (or just got a
+        // boat) gets the "Learn vessel features?" offer — a question the
+        // owner answers, never an auto-start.
+        container.intakeVM.onManualCandidates = { ids in
+            Task { [weak container] in
+                await container?.manualsVM.offerLearnAfterImport(documentIDs: ids)
+            }
         }
         return container
     }
@@ -180,6 +234,9 @@ final class AppContainer {
         invoices: InvoiceRepo,
         workItems: WorkItemRepo,
         hours: HourRepo,
+        maintenance: MaintenanceRepo,
+        parts: PartsRepo,
+        chunks: LearnedChunkRepo,
         documentStore: DocumentStore,
         providerSettings: ProviderSettingsService,
         jobQueue: JobQueue,
@@ -198,6 +255,9 @@ final class AppContainer {
         self.invoices = invoices
         self.workItems = workItems
         self.hours = hours
+        self.maintenance = maintenance
+        self.parts = parts
+        self.chunks = chunks
         self.documentStore = documentStore
         self.providerSettings = providerSettings
         self.jobQueue = jobQueue
@@ -214,6 +274,16 @@ final class AppContainer {
         self.hoursVM = HoursViewModel(
             hours: hours, systems: systems, vessels: vessels, settings: settings,
             documents: documents
+        )
+        self.manualsVM = ManualsViewModel(
+            documents: documents, vessels: vessels, settings: settings,
+            providerSettings: providerSettings, documentStore: documentStore,
+            jobQueue: jobQueue
+        )
+        self.maintenanceReviewVM = MaintenanceReviewModel(
+            maintenance: maintenance, systems: systems, vessels: vessels,
+            documents: documents, taskCodes: taskCodes, settings: settings,
+            documentStore: documentStore
         )
     }
 }

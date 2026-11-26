@@ -24,6 +24,11 @@ final class IntakeViewModel {
     var pendingPrompt: PromptRequest?
     var notice: String?
     var busy = false
+    /// WI-012b: fired with the document ids after every import batch and
+    /// after vessel-prompt resolution — the Manuals view filters these for
+    /// learnable manuals and offers "Learn vessel features?" (never an
+    /// auto-start; the owner taps).
+    var onManualCandidates: (([UUID]) -> Void)?
 
     init(intake: ImportPipeline) {
         self.intake = intake
@@ -58,10 +63,12 @@ final class IntakeViewModel {
     private func absorb(_ outcomes: [ImportOutcome]) {
         busy = false
         var unassigned: [UUID] = []
+        var imported: [UUID] = []
         var refusals: [String] = []
         for outcome in outcomes {
             switch outcome {
             case let .imported(documentId, _, needsVessel):
+                imported.append(documentId)
                 if needsVessel { unassigned.append(documentId) }
             case .duplicateOf, .unsupported, .failed:
                 let text = UserCopy.importOutcomeNotice(outcome)
@@ -74,6 +81,9 @@ final class IntakeViewModel {
         if !unassigned.isEmpty {
             pendingPrompt = PromptRequest(documentIDs: unassigned)
         }
+        // WI-012b: manuals among these may deserve a Learn offer (the
+        // receiver filters; nothing starts on its own).
+        if !imported.isEmpty { onManualCandidates?(imported) }
     }
 
     // MARK: - Vessel-prompt sheet actions
@@ -98,6 +108,9 @@ final class IntakeViewModel {
         do {
             _ = try await intake.assignVessel(assignment, to: prompt.documentIDs)
             pendingPrompt = nil
+            // WI-012b: the boat just landed — a manual among these can now
+            // be offered for learning.
+            onManualCandidates?(prompt.documentIDs)
         } catch {
             notice = UserCopy.errorCopy(for: error)
         }
