@@ -92,17 +92,25 @@ struct AIHelperSettingsView: View {
     @ViewBuilder
     private func accessCodeField(_ vm: AIHelperViewModel) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 8) {
-                SecureField(UserCopy.aiHelperCodeTitle, text: Binding(
-                    get: { vm.accessCodeDraft },
-                    set: { vm.accessCodeDraft = $0 }
-                ))
-                    .frame(maxWidth: 260)
-                    .accessibilityLabel(UserCopy.aiHelperCodeVoiceOver)
-                    .accessibilityIdentifier("ai-helper-code-field")
-                Button(UserCopy.aiHelperSaveCodeButton) { Task { await vm.saveAccessCode() } }
-                    .disabled(vm.accessCodeDraft.trimmingCharacters(in: .whitespaces).isEmpty)
-                    .accessibilityIdentifier("ai-helper-save-code")
+            // A standard, boxy, roomy field: label left, rounded-border
+            // input right (user feedback: the borderless mini-field was
+            // an ambiguous click target with no visible edges).
+            LabeledContent {
+                HStack(spacing: 8) {
+                    SecureField(UserCopy.aiHelperCodePrompt, text: Binding(
+                        get: { vm.accessCodeDraft },
+                        set: { vm.accessCodeDraft = $0 }
+                    ))
+                        .textFieldStyle(.roundedBorder)
+                        .frame(minWidth: 280, idealWidth: 340)
+                        .accessibilityLabel(UserCopy.aiHelperCodeVoiceOver)
+                        .accessibilityIdentifier("ai-helper-code-field")
+                    Button(UserCopy.aiHelperSaveCodeButton) { Task { await vm.saveAccessCode() } }
+                        .disabled(vm.accessCodeDraft.trimmingCharacters(in: .whitespaces).isEmpty)
+                        .accessibilityIdentifier("ai-helper-save-code")
+                }
+            } label: {
+                Text(UserCopy.aiHelperCodeTitle)
             }
             if vm.secretStored {
                 Label(UserCopy.aiHelperCodeSaved, systemImage: "checkmark.circle.fill")

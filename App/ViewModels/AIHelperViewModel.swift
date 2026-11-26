@@ -1,5 +1,6 @@
 import Foundation
 import KeelogAI
+import os
 import KeelogDomain
 import KeelogKeychain
 import KeelogPersistence
@@ -18,6 +19,11 @@ import Observation
 @MainActor
 @Observable
 final class AIHelperViewModel {
+    /// So the copy's promise ("wrote the details to the system log") is
+    /// kept. KeychainError descriptions carry OSStatus + operation only —
+    /// never secret material (SecretRedaction guards the boundary anyway).
+    static let logger = Logger(subsystem: "com.keelog.app", category: "ai-helper")
+
     struct ConfirmedModel: Identifiable, Equatable, Hashable {
         let id: String
         let displayName: String
@@ -162,6 +168,7 @@ final class AIHelperViewModel {
             secretStored = true
             testState = .idle
         } catch {
+            Self.logger.error("access-code save failed account=\(endpoint.id.uuidString, privacy: .public) error=\(String(describing: error), privacy: .public)")
             testState = .failed(UserCopy.errorCopy(for: error))
         }
     }

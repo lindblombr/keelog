@@ -31,7 +31,13 @@ struct AdvancedConnectionSheet: View {
                     .foregroundStyle(.secondary)
 
                 Section {
-                    TextField(UserCopy.advNameTitle, text: $label)
+                    // Every input is a labeled row with a bordered,
+                    // roomy field and a grayed example inside (user
+                    // feedback: unlabeled borderless fields gave no
+                    // clue where text belonged).
+                    TextField(UserCopy.advNameTitle, text: $label,
+                              prompt: Text(UserCopy.advNamePrompt))
+                        .textFieldStyle(.roundedBorder)
                         .accessibilityIdentifier("adv-name-field")
                     Picker(UserCopy.advTalksTitle, selection: $wire) {
                         Text(UserCopy.advTalksAnthropic).tag(ProviderEndpoint.WireFormat.anthropic)
@@ -39,14 +45,14 @@ struct AdvancedConnectionSheet: View {
                     }
                     .accessibilityIdentifier("adv-wire-picker")
 
-                    VStack(alignment: .leading, spacing: 4) {
-                        TextField("https://helper.example.com", text: $address)
-                            .accessibilityIdentifier("adv-address-field")
-                        if let problem = vm.addressProblem(for: address, allowInsecure: allowInsecure) {
-                            Text(problem)
-                                .font(.caption)
-                                .foregroundStyle(.red)
-                        }
+                    TextField(UserCopy.advAddressTitle, text: $address,
+                              prompt: Text("https://helper.example.com"))
+                        .textFieldStyle(.roundedBorder)
+                        .accessibilityIdentifier("adv-address-field")
+                    if let problem = vm.addressProblem(for: address, allowInsecure: allowInsecure) {
+                        Text(problem)
+                            .font(.caption)
+                            .foregroundStyle(.red)
                     }
 
                     Toggle(UserCopy.advInsecureTitle, isOn: $allowInsecure)
@@ -57,7 +63,9 @@ struct AdvancedConnectionSheet: View {
                             .foregroundStyle(.orange)
                     }
 
-                    TextField(UserCopy.advHelperNameTitle, text: $helperName)
+                    TextField(UserCopy.advHelperNameTitle, text: $helperName,
+                              prompt: Text(UserCopy.advHelperNameHint))
+                        .textFieldStyle(.roundedBorder)
                         .accessibilityIdentifier("adv-helper-name")
                     Text(UserCopy.advHelperNameHint)
                         .font(.caption)

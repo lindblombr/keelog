@@ -1,6 +1,7 @@
 import Foundation
 import KeelogAI
 import KeelogDomain
+import KeelogKeychain
 import KeelogPersistence
 import KeelogPipelines
 import UniformTypeIdentifiers
@@ -84,6 +85,15 @@ enum UserCopy {
             switch intake {
             case .unknownVessel: return "That boat doesn’t exist anymore."
             case .unknownDocument: return "That saved document couldn’t be found."
+            }
+        case let keychain as KeychainError:
+            switch keychain {
+            case .itemNotFound:
+                return "That saved access code is gone. Paste it again."
+            case .invalidData:
+                return "That saved access code was damaged. Paste it again."
+            case .unexpectedStatus:
+                return keychainSaveFailed
             }
         case let migration as MigrationError:
             switch migration {
@@ -513,7 +523,12 @@ enum UserCopy {
 
     static let aiHelperIntro =
         "Keelog can read your invoices and manuals with an AI helper — a service you sign up for and pay for directly, like an email provider. Keelog works fully without one; you’d just type things in yourself."
+    static let keychainSaveFailed =
+        "Keelog couldn’t store your access code in this Mac’s Keychain. "
+        + "Keelog wrote the details to the system log — please try again."
     static let aiHelperWhoTitle = "Who’s your helper?"
+    static let aiHelperCodePrompt = "Paste it here"
+    static let advNamePrompt = "My helper"
     static let aiHelperCodeTitle = "Access code"
     static let aiHelperCodeHint =
         "Paste the code you were given when you signed up. It lives in this Mac’s Keychain — never in Keelog’s files, never in anything Keelog exports."

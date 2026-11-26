@@ -30,25 +30,30 @@ public struct KeychainStore: SecretStore {
     private let usesDataProtectionKeychain: Bool
     private let ops: any KeychainOperations
 
-    public init(service: String = KeychainStore.standardService) {
-        self.init(service: service, ops: SystemKeychainOperations(), usesDataProtectionKeychain: true)
-    }
-
     /// Facade-injection seam: unit tests pass a fake that records the exact
     /// attribute dictionaries instead of touching the real Keychain.
     ///
-    /// `usesDataProtectionKeychain` stays `true` everywhere except the
-    /// env-gated integration fallback: an *unsigned* CLI/test binary gets
-    /// `errSecMissingEntitlement (-34018)` from the data-protection Keychain
-    /// on macOS (verified 2026-11-25 on the dev host — it requires the
-    /// provisioning profile that only a signed app bundle carries, which is
-    /// exactly how the shipping app uses this type). The fallback lets the
-    /// gated test still exercise real `SecItem*` calls on such hosts; the
-    /// production path is never selected via this flag.
+    /// `usesDataProtectionKeychain` history (2026-11-26): `true` was the
+    /// production choice per ADR, but the sandboxed ad-hoc-signed bundle has
+    /// no application-identifier/keychain-access-groups entitlement, so
+    /// securityd rejects data-protection writes with -34018 (secd log, user
+    /// repro). Without a provisioning profile the data-protection Keychain
+    /// is unreachable for this signing model; the app now selects `false`
+    /// (login-Keychain path, still securityd-mediated, secret never on
+    /// disk). See ENV-NOTES deviation entry.
     init(service: String, ops: any KeychainOperations, usesDataProtectionKeychain: Bool = true) {
         self.service = service
         self.ops = ops
         self.usesDataProtectionKeychain = usesDataProtectionKeychain
+    }
+
+    /// Production selection: which Keychain the real SecItem calls target.
+    /// The app layer decides the flag (login path while signing is ad-hoc);
+    /// default keeps legacy call sites on the data-protection path.
+    public init(service: String = KeychainStore.standardService,
+                usesDataProtectionKeychain: Bool = true) {
+        self.init(service: service, ops: SystemKeychainOperations(),
+                  usesDataProtectionKeychain: usesDataProtectionKeychain)
     }
 
     /// Builds the `kSecAttrComment` value for a provider label.

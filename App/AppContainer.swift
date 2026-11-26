@@ -86,8 +86,16 @@ final class AppContainer {
         let db = try SQLDB(fileURL: paths.databaseURL)
         try await db.migrate(registry: Migrations.all)
 
+        // Signing reality (2026-11-26): the ad-hoc + sandbox combination has
+        // no application-identifier/keychain-access-groups entitlement, so
+        // securityd rejects data-protection Keychain writes (-34018). Until
+        // Developer ID signing lands (release checklist), target the login
+        // Keychain — still securityd-mediated, still never on disk here.
+        // KEELOG_KEYCHAIN_DP=1 forces the data-protection path back on.
         let secrets: any SecretStore =
-            environment["KEELOG_INMEMORY_SECRETS"] == "1" ? InMemorySecretStore() : KeychainStore()
+            environment["KEELOG_INMEMORY_SECRETS"] == "1"
+                ? InMemorySecretStore()
+                : KeychainStore(usesDataProtectionKeychain: environment["KEELOG_KEYCHAIN_DP"] == "1")
 
         let vessels = VesselRepo(db: db)
         let systems = SystemRepo(db: db)
@@ -105,6 +113,26 @@ final class AppContainer {
         let chunks = LearnedChunkRepo(db: db)
 
         let documentStore = DocumentStore(root: paths.documentsRoot)
+#if DEBUG
+        // Disposable entitlement verification (dev-only, env-gated):
+        // KEELOG_KEYCHAIN_SELFTEST=1 runs a real SecItem round trip in the
+        // actual sandboxed, ad-hoc-signed bundle, prints the verdict, and
+        // exits before touching the database. Used to confirm the
+        // keychain-access-groups entitlement (-34018 root cause).
+        if environment["KEELOG_KEYCHAIN_SELFTEST"] == "1" {
+            let acct = "selftest-\(UUID().uuidString)"
+            do {
+                try secrets.set("selftest-value", account: acct)
+                let back = try secrets.get(account: acct)
+                try secrets.delete(account: acct)
+                print("KEYCHAIN SELFTEST: OK dp=\(environment["KEELOG_KEYCHAIN_DP"] == "1") roundtrip=\(back == "selftest-value")")
+                exit(0)
+            } catch {
+                print("KEYCHAIN SELFTEST: FAIL \(String(describing: error))")
+                exit(1)
+            }
+        }
+#endif
         let providerSettings = ProviderSettingsService(db: db, secrets: secrets)
         let jobQueue = JobQueue(jobRepo: jobRepo, documents: documents)
         // WI-008: the real `invoiceExtract` handler, registered BEFORE
