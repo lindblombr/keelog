@@ -13,10 +13,17 @@ let package = Package(
         .library(name: "KeelogPersistence", targets: ["KeelogPersistence"])
     ],
     dependencies: [
-        .package(path: "../KeelogDomain")
+        .package(path: "../KeelogDomain"),
+        // WI-004: ProviderSettingsService (deferred from WI-005) consumes the
+        // SecretStore protocol for the endpoint-delete ⇒ SecretStore.delete
+        // rule. Orchestrator decision, see docs/ENV-NOTES.md (2026-11-25).
+        .package(path: "../KeelogKeychain")
     ],
     targets: [
-        .target(name: "KeelogPersistence", dependencies: ["KeelogDomain"]),
-        .testTarget(name: "KeelogPersistenceTests", dependencies: ["KeelogPersistence", "KeelogDomain"]),
+        .target(name: "KeelogPersistence", dependencies: ["KeelogDomain", "KeelogKeychain"]),
+        .testTarget(
+            name: "KeelogPersistenceTests",
+            dependencies: ["KeelogPersistence", "KeelogDomain", "KeelogKeychain"]
+        ),
     ]
 )

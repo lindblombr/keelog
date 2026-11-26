@@ -263,6 +263,24 @@ public actor SQLDB {
         Int(sqlite3_changes(try openHandle()))
     }
 
+    /// Run a statement and return its affected-row count **atomically**.
+    /// Because actors are reentrant at `await`, reading `changes()` as a
+    /// second hop after `run` could observe *another* task's write; every
+    /// repository UPDATE/DELETE goes through this single actor hop
+    /// (WI-003 reentrancy note).
+    @discardableResult
+    public func runReturningChanges(_ sql: String, params: any SQLParameter...) throws -> Int {
+        try runReturningChanges(sql, params: params)
+    }
+
+    /// Array-taking sibling of `runReturningChanges(_:)`.
+    @discardableResult
+    public func runReturningChanges(_ sql: String, params: [any SQLParameter]) throws -> Int {
+        let handle = try openHandle()
+        _ = try run(sql, params: params)
+        return Int(sqlite3_changes(handle))
+    }
+
     /// Query returning positional rows (WI-003 card contract:
     /// `query(_:_:) -> [[ColumnValue]]`). Use `rows(_:params:)` for
     /// column-name-keyed access.
