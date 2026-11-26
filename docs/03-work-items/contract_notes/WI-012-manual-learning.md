@@ -129,3 +129,35 @@ what is NOT built (so nobody inherits a fiction).
 - Jobs-panel progress "34/212 pages" string: the pipeline reports
   progress in PAGES (`done: covered.count, of: pageCount`) — rendering
   is WI-013.
+
+## WI-012b closed the App-surface gaps (2026-11-26)
+
+- Shipped: Manuals view + cost chip + Learn/Re-learn sheet (web-lookup
+  opt-in default OFF, FR-6 disclosure, capability grey-out), AppContainer
+  handler registration for `manualLearn` + `scheduleLookup` BEFORE
+  `resumeAll()`, post-import learn OFFER (never auto-start), maintenance
+  review queue grouped by basis with accept/edit/discard, bulk-accept
+  (manual+quoteVerified only) and the accept-policy ruling (unverified
+  rows accept ONLY via informed-confirm and keep their permanent badge).
+  Jobs panel renders "N/M pages" via `UserCopy.jobProgress`.
+- Evidence: `ManualCancelResumeE2Etests` (this package) drives the real
+  JobQueue + shipped handler + the `sea_ray_280_manual` StubProvider
+  recording: cancel while chunk 4 is in flight → `cancelled` with
+  exactly the first two drafts standing + ledger checkpointed; `retry`
+  re-dispatch → all six gold findings EXACTLY ONCE, zero confirmed
+  throughout, recording consumed exactly once per chunk. Hosted
+  KeelogAppTests suites pin the VM-level rulings (22 new tests, 67
+  total). Gated XCUITest `ManualLearnUITests` walks import → offer →
+  page progress → accept-one-draft.
+
+### DEFECT flagged for WI-013 (found by the e2e; NOT fixed — backend is read-only in this wave)
+
+`JobQueue.ProgressSink` SEALS a jobID permanently on run finish
+(`JobQueue.swift:526 closed.insert`, guards at :510/:538). A
+re-dispatched run (resume after pause, retry after cancel) therefore
+reports NO progress at all — the row keeps the zeros `retry` wrote and
+the Jobs panel shows nothing for the whole second run. Fix shape:
+un-seal (or key the seal per run/attempt) when a job leaves a terminal
+state, e.g. clear `closed[jobID]` in `retry`/`resume` pumping paths.
+The e2e test asserts the durable invariants instead and documents the
+behavior inline; upgrade its progress assertion when fixed.
