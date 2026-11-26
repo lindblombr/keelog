@@ -370,3 +370,31 @@ DB migrations: ordered embedded SQL, `meta.schema_version`, forward-only, each m
 - **ADR-004 One app store, per-vessel rows** (no per-vessel DB files). Vessel is a column on everything; switching is instant; export-filter is a query; prototype's per-vessel-file split bought nothing we need here.
 - **ADR-005 XcodeGen for project files.** Sub-agents author code + `project.yml`; no hand-merged `.pbxproj` conflicts. Dev-time only, ships nothing. Fallback if forbidden: checked-in `.xcodeproj` owned by lane-A only.
 - **ADR-006 App Sandbox on, container storage.** Distributable (notarized) path; container `Application Support/Keelog/` holds DB + doc store + logs.
+
+## 18. Systems are owner-owned (ruling, 2026-11-26 — owner directive)
+
+Supersedes any reading of earlier sections that implies a fixed vessel system
+set. Ruling, verbatim intent: "Many items may have nothing to do with any of
+these systems. Additionally, many craft may have 1, 2, 3, 4, 5, 6+ engines or
+multiple gensets."
+
+1. **No fixed trio.** Port/starboard/genset are convenience *seeds* offered on
+   the create-boat screens only. A vessel's system list is zero-or-more nodes
+   the owner fully owns: add (any kind, any count), rename, reorder, delete.
+2. **Full management UI.** Editing a boat must expose the whole system list
+   (add / rename / recategorize / reorder / delete). Delete is safe-by-default:
+   allowed when nothing references the node; when references exist, they must
+   be moved to another system first (or the node is kept). Deleting history
+   silently is forbidden.
+3. **No-system items are first-class.** `work_items.system_id` and
+   `maintenance_items.system_id` stay nullable; extraction and review never
+   *force* a system. The review picker defaults to the matcher's best guess
+   with an explicit "(no particular system)" choice.
+4. **Hour meters keep the constraint** (`hour_entries.system_id NOT NULL` is
+   physical truth: a reading is of a specific meter) — but any engine/genset
+   node, however many, may carry meters.
+5. **Match ambiguity is honest.** When two same-named nodes could own a hint
+   ("GENSET HOURS" with two gensets named identically), suggestion may be
+   empty and the human picks — never a coin-flip assignment. Name-of-record
+   matching takes precedence over side/keyword heuristics; numbered variants
+   ("genset 2") match their digits.

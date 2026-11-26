@@ -168,7 +168,9 @@ final class AIHelperViewModel {
             secretStored = true
             testState = .idle
         } catch {
-            Self.logger.error("access-code save failed account=\(endpoint.id.uuidString, privacy: .public) error=\(String(describing: error), privacy: .public)")
+            let accountID = endpoint.id.uuidString
+            let why = String(describing: error)
+            Self.logger.error("access-code save failed account=\(accountID, privacy: .public) error=\(why, privacy: .public)")
             testState = .failed(UserCopy.errorCopy(for: error))
         }
     }
@@ -236,7 +238,9 @@ final class AIHelperViewModel {
             // interactive test, with the actual reason (no retry is coming,
             // so the generic job copy would be a lie). Log it too so
             // "check the system log" is a real path.
-            Self.logger.error("helper test failed endpoint=\(endpoint.label, privacy: .public) error=\(String(describing: error), privacy: .public)")
+            let helperName = endpoint.label
+            let why = String(describing: error)
+            Self.logger.error("helper test failed name=\(helperName, privacy: .public) error=\(why, privacy: .public)")
             testState = .failed(UserCopy.testFailure(error))
             accessCodeDraft = ""
             return

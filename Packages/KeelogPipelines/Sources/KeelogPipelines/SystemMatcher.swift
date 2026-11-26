@@ -58,11 +58,40 @@ public enum SystemMatcher {
     // MARK: - Token rules
 
     private static func nameMatch(hint: String, systems: [SystemNode]) -> SystemNode? {
-        let hintHasPort = hint.contains("port") || hint == "l" || hint.contains("l h")
-        let hintHasStbd = hint.contains("starboard") || hint.contains("stbd") || hint.contains("st b")
-            || hint == "r"
-        let hintHasGen = hint.contains("gen") // gen, genset, generator
-        let hintHasHull = hint.contains("hull") || hint.contains("bottom")
+        // Pass 0 (§18.5): the name of record outranks side/keyword heuristics.
+        // "genset 2 hours" must land on "Genset 2", never on whichever genset
+        // sorts first; two nodes sharing the hit name stay honest → nil.
+        let named = systems
+            .filter { $0.name.count >= 3 && hint.contains($0.name.lowercased()) }
+            .sorted { $0.name.count > $1.name.count }
+        if let first = named.first {
+            let rivals = named.filter { $0.name.lowercased() == first.name.lowercased() }
+            return rivals.count == 1 ? first : nil
+        }
+        // Pass 0.5 (§18.5): numbered variants — "gen 2" / "GEN #2" hit
+        // "Genset 2" when the base word and the number both appear.
+        let words = Set(hint.split(whereSeparator: { !$0.isLetter && !$0.isNumber }).map(String.init))
+        let numbered = systems.filter { sys in
+            let name = sys.name.lowercased()
+            guard let split = name.lastIndex(where: { !$0.isNumber }),
+                  name[name.index(after: split)...].isEmpty == false,
+                  words.contains(String(name[name.index(after: split)...]))
+            else { return false }
+            let base = String(name[...split]).trimmingCharacters(in: .whitespaces)
+            // "GEN #2" must still find "Genset 2": accept a >=3-char word
+            // that is the base itself or a prefix of it.
+            return base.count >= 3 && words.contains { $0 == base || ($0.count >= 3 && base.hasPrefix($0)) }
+        }
+        if numbered.count == 1 { return numbered[0] }
+        if numbered.count > 1 { return nil }
+        let wordsList = hint.split(whereSeparator: { !$0.isLetter && !$0.isNumber }).map(String.init)
+        let hintHasPort = wordsList.contains("port") || hint == "l" || hint.contains("l h")
+            // word-boundary: "IMPORTANT" must never claim the port engine
+        let hintHasStbd = wordsList.contains("starboard") || wordsList.contains("stbd")
+            || hint.contains("st b") || hint == "r"
+        let hintHasGen = wordsList.contains("gen") || wordsList.contains("genset")
+            || wordsList.contains("generator")
+        let hintHasHull = wordsList.contains("hull") || wordsList.contains("bottom")
 
         var candidates = systems
         if hintHasPort || hintHasStbd {
@@ -85,6 +114,8 @@ public enum SystemMatcher {
         }
         // Prefer kind-consistent candidates when both sides exist.
         if candidates.count > 1 {
+            // §18.5 honest ambiguity: identical names ⇒ human decides.
+            if Set(candidates.map { $0.name.lowercased() }).count == 1 { return nil }
             let engines = candidates.filter { $0.kind == .engine || $0.kind == .genset }
             if engines.count == 1 { return engines[0] }
         }

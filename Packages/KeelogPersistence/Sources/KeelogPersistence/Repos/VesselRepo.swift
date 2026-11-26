@@ -142,6 +142,22 @@ public struct SystemRepo: Sendable {
         return try await db.runReturningChanges("DELETE FROM systems WHERE id = ?;", params: [id.uuidString]) > 0
    }
 
+    /// §18 (docs/02): a node may not vanish quietly — the boat editor must
+    /// know whether history still points at it before offering a delete.
+    public func referencingCount(id: UUID) async throws -> Int {
+        let idText = id.uuidString
+        let rows = try await db.rows(
+            """
+            SELECT (SELECT COUNT(*) FROM work_items        WHERE system_id = ?)
+                 + (SELECT COUNT(*) FROM hour_entries      WHERE system_id = ?)
+                 + (SELECT COUNT(*) FROM maintenance_items WHERE system_id = ?)
+                 + (SELECT COUNT(*) FROM parts_index       WHERE system_id = ?) AS n;
+            """,
+            params: [idText, idText, idText, idText]
+        )
+        return try rows.first.map { try $0.requireInt("n", rowID: "systems.refCount") } ?? 0
+    }
+
     static func system(_ row: SQLDB.Row) throws -> SystemNode {
         let rowID = row.rowID()
         return SystemNode(
