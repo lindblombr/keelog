@@ -266,3 +266,53 @@ func unregisteredKindStaysQueued() async throws {
     try await h.queue.cancel(jobID: job.id)
     #expect((try await h.jobs.fetch(id: job.id))?.state == .cancelled)
 }
+
+@Test("WI-013 defect fix: a resumed run reports progress past the pre-pause values")
+func resumedRunUnsealsProgressSink() async throws {
+    let h = try await makeIntakeHarness(progressDebounceNanoseconds: 1_000_000)
+    let recorder = RunRecorder()
+    let doc = try await seedDoc(h)
+
+    await h.queue.register(kind: .invoiceExtract) { _, ctx in
+        await recorder.noteStart()
+        let run = await recorder.startCount
+        if run == 1 {
+            // Pre-pause progress must persist (it does today), then spin
+            // until the test pauses us.
+            await ctx.progress(done: 2, of: 5, detail: "pre-pause")
+            while true {
+                try await Task.sleep(nanoseconds: 4_000_000)
+                try await ctx.checkCancelled()
+            }
+        } else {
+            // The re-run's reports are exactly what the sealed sink used
+            // to swallow (ENV-NOTES defect: jobID never left `closed`).
+            await ctx.progress(done: 4, of: 5, detail: "resumed-4")
+            await ctx.progress(done: 5, of: 5, detail: "resumed-5")
+        }
+    }
+    let job = try await h.queue.enqueue(
+        kind: .invoiceExtract,
+        payload: InvoiceExtractPayload(documentId: doc.id).encoded(),
+        documentId: doc.id
+    )
+    // Wait until the pre-pause progress write is durable.
+    let deadline = Date().addingTimeInterval(3)
+    while ((try? await h.jobs.fetch(id: job.id))?.progressDone ?? 0) < 2, Date() < deadline {
+        try await Task.sleep(nanoseconds: 10_000_000)
+    }
+    try await h.queue.pause(jobID: job.id)
+    try await h.queue.waitForIdle(timeout: 10)
+    var row = try #require(await h.jobs.fetch(id: job.id))
+    #expect(row.state == .paused)
+    #expect(row.progressDone == 2)  // baseline before resume
+
+    try await h.queue.resume(jobID: job.id)
+    try await h.queue.waitForIdle(timeout: 10)
+    row = try #require(await h.jobs.fetch(id: job.id))
+    #expect(row.state == .done)
+    #expect(row.progressDone == 5)          // advanced past pre-pause 2
+    #expect(row.progressTotal == 5)
+    #expect(row.detail == "resumed-5")      // written by the SECOND run
+    #expect(await recorder.startCount == 2)
+}

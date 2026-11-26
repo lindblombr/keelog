@@ -44,7 +44,11 @@ final class InvoiceReviewModel {
     /// One-shot status line after an action.
     var actionNote: String?
 
+    /// WI-013: accept-path matching hook needs the container-level repos.
+    private let container: AppContainer
+
     init(container: AppContainer) {
+        self.container = container
         documents = container.documents
         invoices = container.invoices
         workItems = container.workItems
@@ -209,7 +213,16 @@ final class InvoiceReviewModel {
 
     private func accept(rows accepted: [WorkItem]) async {
         for row in accepted {
-            _ = await transition(row, to: .confirmed)
+            var updated = row
+            guard Lifecycle.canTransition(row.state, to: .confirmed) else { continue }
+            updated.state = .confirmed
+            updated.updatedAt = Date()
+            if (try? await workItems.update(updated)) ?? false {
+                // WI-013: the pair matcher runs the moment a row becomes
+                // official history (deterministic; assist only if the
+                // owner turned it on). Best-effort — never blocks accept.
+                await MatchHooks.afterWorkAccepted(updated, container)
+            }
         }
         selection = []
         await reloadRows()

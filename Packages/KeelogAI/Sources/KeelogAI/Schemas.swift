@@ -120,3 +120,24 @@ public enum ScheduleSuggestionSchema {
         ])
     )
 }
+
+/// WI-013 model-assist batch verdicts (arch §9, opt-in path): for each
+/// judged work↔schedule pair, a probability the two are the SAME job.
+/// NOTE the deliberate absence of any "confirmed" field — model output
+/// is a *suggestion score* by construction; confirmation lives in
+/// KeelogDomain's tap/3-of-3 doors only.
+public enum MatchSuggestSchema {
+    public static let schema = JSONSchema(
+        name: "match_suggest",
+        description: "Which logged work lines are past occurrences of which schedule items",
+        root: Schema.object([
+            ("matches", Schema.array(of: Schema.object([
+                ("workItemId", Schema.string("workItemId of the judged log line")),
+                ("maintenanceItemId", Schema.string("maintenanceItemId of the judged schedule item")),
+                ("match", Schema.number("Probability 0.0-1.0 the two are the same job")),
+                ("why", Schema.nullable(Schema.string(
+                    "One plain sentence explaining the judgment"))),
+            ]), "Judged pairs (only those supplied in the request)")),
+        ])
+    )
+}

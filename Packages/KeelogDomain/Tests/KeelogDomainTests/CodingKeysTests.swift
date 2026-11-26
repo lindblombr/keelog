@@ -335,7 +335,8 @@ struct EnumContractTests {
         #expect(Set(ProviderEndpoint.WireFormat.allCases.map(\.rawValue)) == Set(["anthropic", "openai"]))
         #expect(Set(ScheduleStatus.allCases.map(\.rawValue)) ==
             Set(["upcoming", "due", "overdue", "needsInput", "disabled"]))
-        #expect(Set(SettingsKey.allCases.map(\.rawValue)) == Set(["currentVesselId", "askEveryImport"]))
+        // WI-013 adds the model-assist toggle (default off).
+        #expect(Set(SettingsKey.allCases.map(\.rawValue)) == Set(["currentVesselId", "askEveryImport", "matchingModelAssist"]))
     }
 
     @Test("unknown enum strings throw (importer refuses per spec §1)")

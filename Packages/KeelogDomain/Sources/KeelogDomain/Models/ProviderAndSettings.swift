@@ -93,4 +93,8 @@ public enum SettingsKey: String, Codable, Sendable, CaseIterable {
     case currentVesselId = "currentVesselId"
     /// "Always ask which boat" toggle (FR-1), default true ("askEveryImport", …).
     case askEveryImport = "askEveryImport"
+    /// WI-013 optional model-assist matching pass; ABSENT ⇒ false —
+    /// the deterministic pass never needs a provider, and suggestions
+    /// from the assist path stay unconfirmed by construction.
+    case matchingModelAssist = "matchingModelAssist"
 }

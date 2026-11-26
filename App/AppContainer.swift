@@ -35,6 +35,8 @@ final class AppContainer {
     let hours: HourRepo
     let maintenance: MaintenanceRepo
     let parts: PartsRepo
+    /// WI-013: work↔schedule pairs (suggestions + confirmed links).
+    let matches: MatchRepo
     let chunks: LearnedChunkRepo
 
     let documentStore: DocumentStore
@@ -86,6 +88,7 @@ final class AppContainer {
         let hours = HourRepo(db: db)
         let maintenance = MaintenanceRepo(db: db)
         let parts = PartsRepo(db: db)
+        let matches = MatchRepo(db: db)
         let chunks = LearnedChunkRepo(db: db)
 
         let documentStore = DocumentStore(root: paths.documentsRoot)
@@ -169,7 +172,7 @@ final class AppContainer {
             vessels: vessels, systems: systems, documents: documents,
             jobRepo: jobRepo, settings: settings, taskCodes: taskCodes,
             invoices: invoices, workItems: workItems, hours: hours,
-            maintenance: maintenance, parts: parts, chunks: chunks,
+            maintenance: maintenance, parts: parts, matches: matches, chunks: chunks,
             documentStore: documentStore, providerSettings: providerSettings,
             jobQueue: jobQueue, intake: intake, costGuard: costGuard
         )
@@ -186,6 +189,17 @@ final class AppContainer {
             Task { [weak container] in
                 await container?.manualsVM.offerLearnAfterImport(documentIDs: ids)
             }
+        }
+        // WI-013: every path that makes work/schedule official runs the
+        // matcher through these seams (invoice accepts call MatchHooks
+        // directly — InvoiceReviewModel already owns the container).
+        container.historyVM.onWorkLogged = { [weak container] item in
+            guard let container else { return }
+            await MatchHooks.afterWorkAccepted(item, container)
+        }
+        container.maintenanceReviewVM.onScheduleConfirmed = { [weak container] item in
+            guard let container else { return }
+            await MatchHooks.afterScheduleAccepted(item, container)
         }
         return container
     }
@@ -236,6 +250,7 @@ final class AppContainer {
         hours: HourRepo,
         maintenance: MaintenanceRepo,
         parts: PartsRepo,
+        matches: MatchRepo,
         chunks: LearnedChunkRepo,
         documentStore: DocumentStore,
         providerSettings: ProviderSettingsService,
@@ -257,6 +272,7 @@ final class AppContainer {
         self.hours = hours
         self.maintenance = maintenance
         self.parts = parts
+        self.matches = matches
         self.chunks = chunks
         self.documentStore = documentStore
         self.providerSettings = providerSettings

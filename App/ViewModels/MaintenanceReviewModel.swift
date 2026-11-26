@@ -157,6 +157,11 @@ final class MaintenanceReviewModel {
         NSWorkspace.shared.open(documentStore.url(for: doc.storedPath))
     }
 
+    /// WI-013: set by AppContainer — runs the work↔schedule matcher for
+    /// every item that just became official. Optional by design: the
+    /// model works standalone (tests) without it.
+    var onScheduleConfirmed: ((MaintenanceItem) async -> Void)?
+
     // MARK: - Accept (the ONLY path to confirmed)
 
     /// Accept one draft. An unverified manual quote needs the explicit
@@ -180,6 +185,7 @@ final class MaintenanceReviewModel {
             actionNote = UserCopy.historySaveFailed
             return false
         }
+        await onScheduleConfirmed?(updated)   // WI-013 matcher pass
         await reloadItems()
         return true
     }
@@ -192,7 +198,10 @@ final class MaintenanceReviewModel {
         for item in items where Self.bulkAcceptable(item) {
             var updated = item
             updated.state = .confirmed
-            if (try? await maintenance.update(updated)) ?? false { count += 1 }
+            if (try? await maintenance.update(updated)) ?? false {
+                count += 1
+                await onScheduleConfirmed?(updated)   // WI-013 matcher pass
+            }
         }
         await reloadItems()
         if count > 0 { actionNote = UserCopy.maintenanceAccepted(count) }

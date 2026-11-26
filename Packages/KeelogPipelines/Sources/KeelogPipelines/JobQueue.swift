@@ -279,6 +279,9 @@ public actor JobQueue {
                 else { continue }
                 guard try await repo.setState(id: fresh.id, state: .running, now: nowProvider())
                 else { continue }
+                // Re-dispatch (initial run, resume, retry, or relaunch
+                // requeue): the sink must accept progress for this run.
+                await sink.reopen(jobID: fresh.id)
                 startJob(fresh)
             }
             await notifyIfIdle()
@@ -524,6 +527,18 @@ fileprivate actor ProgressSink {
             await performWrite(jobID, latest)
         }
         closed.insert(jobID)
+    }
+
+    /// Lift the terminal seal from a previous run at a re-dispatch point
+    /// (queued→running). WI-013 fix for the defect flagged in ENV-NOTES
+    /// after WI-012b: without this, a cancelled/paused job's re-run had
+    /// its jobID still in `closed`, so every progress report was
+    /// silently dropped and the Jobs panel showed a dead counter.
+    func reopen(jobID: UUID) {
+        closed.remove(jobID)
+        // Stale debounce state from the sealed run (if any) is cleared;
+        // close() already flushed or cancelled it.
+        pending.removeValue(forKey: jobID)
     }
 
     func writeCountSnapshot() -> Int { writes }

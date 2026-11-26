@@ -390,6 +390,10 @@ final class HistoryViewModel {
 
     // MARK: - Manual entry ("+ Add work done" — the trust feature)
 
+    /// WI-013: set by AppContainer — matcher pass after a manual work
+    /// line lands in history. Optional (tests run without it).
+    var onWorkLogged: ((WorkItem) async -> Void)?
+
     /// Creates `source = manual, state = confirmed` (a user entry is
     /// truth, FR-4) plus the optional inline hour reading (confirmed —
     /// manual readings need no second gate; FR-5's gate covers *proposed*
@@ -428,6 +432,7 @@ final class HistoryViewModel {
                     recordedOn: day, source: .manual, confirmed: true
                 ))
             }
+            await onWorkLogged?(item)   // WI-013 matcher pass (best-effort)
             await reload()
             actionNote = UserCopy.workLogged(item.description)
             return true
