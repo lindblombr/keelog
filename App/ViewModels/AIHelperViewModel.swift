@@ -225,10 +225,12 @@ final class AIHelperViewModel {
             model: pingModel
         )
         do {
-            let reply = try await client.chat(ping)
-            guard !reply.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-                throw KeelogAI.KeelogError.provider(.transport("The helper replied with nothing."))
-            }
+            // An empty body is still a successful round trip: reasoning-
+            // budget models can spend the whole (tiny) ping allowance on
+            // hidden thinking (same omlx behavior the Python prototype
+            // documented). Connectivity/acceptance is what this button
+            // proves; content quality surfaces at extraction time.
+            _ = try await client.chat(ping)
         } catch {
             // §14: one paragraph the owner can act on — and for the
             // interactive test, with the actual reason (no retry is coming,
