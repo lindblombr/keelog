@@ -1,0 +1,32 @@
+[
+  {
+    "requestHash": null,
+    "requestMatch": [
+      "invoice_header_extract"
+    ],
+    "response": {
+      "text": "{\"docClass\": \"finalInvoice\", \"classQuote\": \"BALANCE DUE $897.00\", \"classPage\": 1, \"header\": {\"vendor\": {\"value\": \"Chesapeake Boatworks\", \"quote\": \"CHESAPEAKE BOATWORKS\", \"page\": 1}, \"invoiceNo\": {\"value\": \"771\", \"quote\": \"771\", \"page\": 1}, \"date\": {\"value\": \"2026-07-11\", \"quote\": \"2026-07-11\", \"page\": 1}, \"subtotal\": {\"value\": 897.0, \"quote\": \"SUBTOTAL 897.0\", \"page\": 2}, \"tax\": {\"value\": null, \"quote\": null, \"page\": null}, \"total\": {\"value\": 897.0, \"quote\": null, \"page\": null}, \"currency\": {\"value\": \"USD\", \"quote\": null, \"page\": null}, \"paymentStatus\": {\"value\": \"unpaid\", \"quote\": \"BALANCE DUE $897.00\", \"page\": 2}}}",
+      "json": null,
+      "finishReason": "stop",
+      "usage": {
+        "inputTokens": 900,
+        "outputTokens": 500
+      }
+    }
+  },
+  {
+    "requestHash": null,
+    "requestMatch": [
+      "invoice_extraction"
+    ],
+    "response": {
+      "text": "{\"lines\": [{\"desc\": \"THERMOSTAT AND HOSE - PORT\", \"part\": null, \"system\": \"engine\", \"taskCode\": \"other\", \"qty\": 1.0, \"unitCost\": 142.25, \"cost\": 142.25, \"performedOn\": null, \"isMaintenance\": true, \"page\": 1}, {\"desc\": \"WATER SEPARATOR - STBD\", \"part\": null, \"system\": \"engine\", \"taskCode\": \"fuel_filter\", \"qty\": 1.0, \"unitCost\": 118.0, \"cost\": 118.0, \"performedOn\": null, \"isMaintenance\": true, \"page\": 1}, {\"desc\": \"GENSET COOLANT FLUSH\", \"part\": null, \"system\": \"genset\", \"taskCode\": \"other\", \"qty\": 1.0, \"unitCost\": 96.5, \"cost\": 96.5, \"performedOn\": null, \"isMaintenance\": true, \"page\": 1}, {\"desc\": \"THROUGH-HULL INSPECTION - HULL\", \"part\": null, \"system\": \"hull\", \"taskCode\": \"through_hull\", \"qty\": 1.0, \"unitCost\": 210.0, \"cost\": 210.0, \"performedOn\": null, \"isMaintenance\": true, \"page\": 1}, {\"desc\": \"BONDING WIRE REPAIR - HULL\", \"part\": null, \"system\": \"hull\", \"taskCode\": \"bonding_repair\", \"qty\": 1.0, \"unitCost\": 74.75, \"cost\": 74.75, \"performedOn\": null, \"isMaintenance\": true, \"page\": 1}, {\"desc\": \"NAV LIGHT REWIRE - ELECTRICAL\", \"part\": null, \"system\": \"electrical\", \"taskCode\": \"electrical_service\", \"qty\": 1.0, \"unitCost\": 132.0, \"cost\": 132.0, \"performedOn\": null, \"isMaintenance\": true, \"page\": 1}, {\"desc\": \"MARINA FEE\", \"part\": null, \"system\": null, \"taskCode\": \"other\", \"qty\": 1.0, \"unitCost\": 60.0, \"cost\": 60.0, \"performedOn\": null, \"isMaintenance\": false, \"page\": 1}, {\"desc\": \"FUEL\", \"part\": null, \"system\": null, \"taskCode\": \"other\", \"qty\": 1.0, \"unitCost\": 45.0, \"cost\": 45.0, \"performedOn\": null, \"isMaintenance\": false, \"page\": 1}], \"hours\": [], \"bookkeeping\": [{\"desc\": \"MARINA FEE\", \"cost\": 60.0, \"page\": 1}, {\"desc\": \"FUEL\", \"cost\": 45.0, \"page\": 1}]}",
+      "json": null,
+      "finishReason": "stop",
+      "usage": {
+        "inputTokens": 1200,
+        "outputTokens": 900
+      }
+    }
+  }
+]

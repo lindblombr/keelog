@@ -388,7 +388,7 @@ public actor JobQueue {
 
     /// Payload `documentId` probe (payloads are our own job-params JSON;
     /// mirrors JobRepo's internal matcher, which is not `public`).
-    static func documentId(inPayload payload: String) -> UUID? {
+    public static func documentId(inPayload payload: String) -> UUID? {
         guard let data = payload.data(using: .utf8),
               let object = try? JSONSerialization.jsonObject(with: data),
               let dict = object as? [String: Any],

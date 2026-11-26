@@ -1,0 +1,32 @@
+[
+  {
+    "requestHash": null,
+    "requestMatch": [
+      "invoice_header_extract"
+    ],
+    "response": {
+      "text": "{\"docClass\": \"finalInvoice\", \"classQuote\": \"BALANCE DUE 747.10\", \"classPage\": 5, \"header\": {\"vendor\": {\"value\": \"Southeastern Marine Services\", \"quote\": \"SOUTHEASTERN MARINE SERVICES - REPAIR ORDER\", \"page\": 1}, \"invoiceNo\": {\"value\": \"DMS-5412\", \"quote\": \"DMS-5412\", \"page\": 1}, \"date\": {\"value\": \"2026-05-19\", \"quote\": \"2026-05-19\", \"page\": 1}, \"subtotal\": {\"value\": 709.5, \"quote\": \"SUBTOTAL 709.5\", \"page\": 2}, \"tax\": {\"value\": 37.6, \"quote\": null, \"page\": null}, \"total\": {\"value\": 747.1, \"quote\": null, \"page\": null}, \"currency\": {\"value\": \"USD\", \"quote\": null, \"page\": null}, \"paymentStatus\": {\"value\": \"unpaid\", \"quote\": \"Payment status: UNPAID net 30\", \"page\": 2}}}",
+      "json": null,
+      "finishReason": "stop",
+      "usage": {
+        "inputTokens": 900,
+        "outputTokens": 500
+      }
+    }
+  },
+  {
+    "requestHash": null,
+    "requestMatch": [
+      "invoice_extraction"
+    ],
+    "response": {
+      "text": "{\"lines\": [{\"desc\": \"RAW WATER PUMP - PORT\", \"part\": \"82-8262\", \"system\": \"engine\", \"taskCode\": \"cooling_pump\", \"qty\": 1.0, \"unitCost\": 189.0, \"cost\": 189.0, \"performedOn\": null, \"isMaintenance\": true, \"page\": 4}, {\"desc\": \"ELBOW INSPECTION - PORT\", \"part\": null, \"system\": \"engine\", \"taskCode\": \"exhaust_manifold_service\", \"qty\": 2.0, \"unitCost\": 110.0, \"cost\": 220.0, \"performedOn\": null, \"isMaintenance\": true, \"page\": 4}, {\"desc\": \"GENSET OIL AND FILTER\", \"part\": null, \"system\": \"genset\", \"taskCode\": \"oil_change\", \"qty\": 1.0, \"unitCost\": 121.5, \"cost\": 121.5, \"performedOn\": null, \"isMaintenance\": true, \"page\": 4}, {\"desc\": \"SHAFT BEARING CHECK - STBD\", \"part\": null, \"system\": \"engine\", \"taskCode\": \"ujoint_service\", \"qty\": 1.0, \"unitCost\": 96.0, \"cost\": 96.0, \"performedOn\": null, \"isMaintenance\": true, \"page\": 4}, {\"desc\": \"HULL ANODE REPLACEMENT\", \"part\": null, \"system\": \"hull\", \"taskCode\": \"anode_service\", \"qty\": 3, \"unitCost\": 19.0, \"cost\": 57.0, \"performedOn\": null, \"isMaintenance\": true, \"page\": 4}, {\"desc\": \"SHOP SUPPLIES\", \"part\": null, \"system\": null, \"taskCode\": \"other\", \"qty\": 1.0, \"unitCost\": 26.0, \"cost\": 26.0, \"performedOn\": null, \"isMaintenance\": false, \"page\": 4}], \"hours\": [{\"system\": \"PORT ENGINE\", \"value\": 433.9, \"page\": 2}, {\"system\": \"GENSET\", \"value\": 389.6, \"page\": 3}], \"bookkeeping\": [{\"desc\": \"SHOP SUPPLIES\", \"cost\": 26.0, \"page\": 4}]}",
+      "json": null,
+      "finishReason": "stop",
+      "usage": {
+        "inputTokens": 1200,
+        "outputTokens": 900
+      }
+    }
+  }
+]

@@ -1,4 +1,5 @@
 import KeelogDomain
+import KeelogPipelines
 import SwiftUI
 
 /// Root window content (WI-007): the drop target for invoice drags
@@ -65,6 +66,22 @@ struct RootView: View {
         .sheet(item: $intake.pendingPrompt) { prompt in
             VesselPromptSheet(documentIDs: prompt.documentIDs, container: container)
         }
+        // FR-11: a big picture-mode read asks before it burns the
+        // helper's allowance.
+        .alert(
+            "Read this scan anyway?",
+            isPresented: .init(
+                get: { container.costGuard.pending != nil },
+                set: { if !$0 { container.costGuard.respond(false) } }
+            )
+        ) {
+            Button("Read it anyway") { container.costGuard.respond(true) }
+                .accessibilityIdentifier("cost-guard-approve")
+            Button("Not now", role: .cancel) { container.costGuard.respond(false) }
+                .accessibilityIdentifier("cost-guard-decline")
+        } message: {
+            Text(container.costGuard.pending.map { ExtractionCopy.costGuardQuestion(pageCount: $0.pageCount) } ?? "")
+        }
         .overlay(alignment: .top) { noticeBanner }
         .alert("Sandbox container probe", isPresented: $showProbeAlert) {
             Button("OK") { probeModel.lastResult = nil }
@@ -81,7 +98,7 @@ struct RootView: View {
     private var detail: some View {
         switch selection ?? .boats {
         case .boats: VesselsPlaceholderView()
-        case .review: ReviewPlaceholderView()
+        case .review: ReviewQueueView()
         case .history: HistoryPlaceholderView()
         case .status: StatusPlaceholderView()
         case .manuals: ManualsPlaceholderView()

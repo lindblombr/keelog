@@ -30,6 +30,9 @@ final class AppContainer {
     let jobRepo: JobRepo
     let settings: SettingsRepo
     let taskCodes: TaskCodeRepo
+    let invoices: InvoiceRepo
+    let workItems: WorkItemRepo
+    let hours: HourRepo
 
     let documentStore: DocumentStore
     let providerSettings: ProviderSettingsService
@@ -40,6 +43,7 @@ final class AppContainer {
     let intakeVM: IntakeViewModel
     let jobsVM: JobsViewModel
     let settingsVM: SettingsViewModel
+    let costGuard: CostGuardPromptCenter
 
     /// Full launch sequence (async: migration + taxonomy seed + resumeAll
     /// are actor hops). Construction order per the WI-007 contract:
@@ -70,13 +74,39 @@ final class AppContainer {
         let settings = SettingsRepo(db: db)
         let taskCodes = TaskCodeRepo(db: db)
         _ = try await taskCodes.seedBuiltinTaxonomy()   // idempotent (WI-004 note)
+        let invoices = InvoiceRepo(db: db)
+        let workItems = WorkItemRepo(db: db)
+        let hours = HourRepo(db: db)
 
         let documentStore = DocumentStore(root: paths.documentsRoot)
         let providerSettings = ProviderSettingsService(db: db, secrets: secrets)
         let jobQueue = JobQueue(jobRepo: jobRepo, documents: documents)
-        // WI-008 registers the real `invoiceExtract` handler here (before
-        // resumeAll). Until then, invoice jobs wait `queued` — never lost,
-        // never faked. §11 resume-on-launch for every kind that IS wired.
+        // WI-008: the real `invoiceExtract` handler, registered BEFORE
+        // resumeAll (WI-007 contract) so §11 resume-on-launch sees it too.
+        let costGuard = CostGuardPromptCenter()
+        // Debug/Eval hook (documented in the WI-007 contract note, used by
+        // the gated XCUITest): a recorded provider replay instead of live
+        // endpoints. Never set in normal use.
+        let stubFile = environment["KEELOG_UI_STUB_FIXTURE"].flatMap {
+            $0.isEmpty ? nil : URL(fileURLWithPath: $0)
+        }
+        let extractor = InvoiceExtractionPipeline(
+            deps: .init(
+                store: documentStore, documents: documents, invoices: invoices,
+                workItems: workItems, hours: hours, taskCodes: taskCodes,
+                systems: systems, vessels: vessels
+            ),
+            provider: {
+                if let stubFile, let stub = try? StubProvider(fixtureFile: stubFile) {
+                    return .init(client: stub, capabilities: Capabilities(), visionModel: nil)
+                }
+                return await AppContainer.extractionPlan(
+                    settings: providerSettings, secrets: secrets
+                )
+            },
+            costGuard: CostGuardPromptCenter.guardPolicy(center: costGuard)
+        )
+        await jobQueue.register(kind: .invoiceExtract, handler: InvoiceExtraction.jobHandler(extractor))
         _ = try await jobQueue.resumeAll()
 
         let intake = ImportPipeline(
@@ -91,10 +121,42 @@ final class AppContainer {
             paths: paths, db: db, secrets: secrets,
             vessels: vessels, systems: systems, documents: documents,
             jobRepo: jobRepo, settings: settings, taskCodes: taskCodes,
+            invoices: invoices, workItems: workItems, hours: hours,
             documentStore: documentStore, providerSettings: providerSettings,
-            jobQueue: jobQueue, intake: intake
+            jobQueue: jobQueue, intake: intake, costGuard: costGuard
         )
         return container
+    }
+
+    /// Job-time helper resolution: the first enabled endpoint whose access
+    /// code is actually present, wired per its protocol. nil ⇒ the job
+    /// fails visibly ("no helper configured") and the document survives.
+    nonisolated static func extractionPlan(
+        settings: ProviderSettingsService,
+        secrets: any SecretStore
+    ) async -> InvoiceExtractionPipeline.ProviderPlan? {
+        guard let endpoint = try? await settings.firstEnabled(), endpoint.enabled,
+              let apiKey = try? secrets.get(account: endpoint.id.uuidString),
+              !apiKey.isEmpty,
+              let baseURL = URL(string: endpoint.baseUrl)
+        else { return nil }
+        let caps = Capabilities(
+            vision: endpoint.capabilities?.vision ?? false,
+            pdf: endpoint.capabilities?.pdf ?? false,
+            webSearch: endpoint.capabilities?.webSearch ?? false,
+            listModels: endpoint.capabilities?.listModels ?? false
+        )
+        let config = ProviderConfig(
+            baseURL: baseURL,
+            apiKey: apiKey,
+            defaultModel: endpoint.defaultModel ?? "",
+            visionModel: endpoint.visionModel,
+            capabilities: caps
+        )
+        let client = endpoint.wire == .anthropic
+            ? ProviderWire.anthropic(config)
+            : ProviderWire.openAI(config)
+        return .init(client: client, capabilities: caps, visionModel: endpoint.visionModel)
     }
 
     private init(
@@ -107,10 +169,14 @@ final class AppContainer {
         jobRepo: JobRepo,
         settings: SettingsRepo,
         taskCodes: TaskCodeRepo,
+        invoices: InvoiceRepo,
+        workItems: WorkItemRepo,
+        hours: HourRepo,
         documentStore: DocumentStore,
         providerSettings: ProviderSettingsService,
         jobQueue: JobQueue,
-        intake: ImportPipeline
+        intake: ImportPipeline,
+        costGuard: CostGuardPromptCenter
     ) {
         self.paths = paths
         self.db = db
@@ -121,12 +187,56 @@ final class AppContainer {
         self.jobRepo = jobRepo
         self.settings = settings
         self.taskCodes = taskCodes
+        self.invoices = invoices
+        self.workItems = workItems
+        self.hours = hours
         self.documentStore = documentStore
         self.providerSettings = providerSettings
         self.jobQueue = jobQueue
         self.intake = intake
+        self.costGuard = costGuard
         self.intakeVM = IntakeViewModel(intake: intake)
         self.jobsVM = JobsViewModel(jobQueue: jobQueue)
         self.settingsVM = SettingsViewModel(settings: settings, vessels: vessels)
+    }
+}
+
+/// FR-11: before a large picture-mode read burns the helper's allowance,
+/// the job asks once through here; the window shows the question as an
+/// alert and the job waits (cooperatively) for the tap.
+@MainActor
+@Observable
+final class CostGuardPromptCenter {
+    struct Ask: Identifiable {
+        let id = UUID()
+        let pageCount: Int
+        let resume: @Sendable (Bool) -> Void
+    }
+
+    private(set) var pending: Ask?
+
+    nonisolated static func guardPolicy(
+        center: CostGuardPromptCenter,
+        pageThreshold: Int = 8
+    ) -> InvoiceExtractionPipeline.CostGuard {
+        InvoiceExtractionPipeline.CostGuard(pageThreshold: pageThreshold) { pages, _ in
+            await center.ask(pages: pages)
+        }
+    }
+
+    /// Suspends the job until the user answers (a never-opened prompt
+    /// eventually dies with the cancelled job — nothing is sent silently).
+    func ask(pages: Int) async -> Bool {
+        await withCheckedContinuation { (continuation: CheckedContinuation<Bool, Never>) in
+            pending = Ask(pageCount: pages) { approved in
+                continuation.resume(returning: approved)
+            }
+        }
+    }
+
+    func respond(_ approved: Bool) {
+        let ask = pending
+        pending = nil
+        ask?.resume(approved)
     }
 }

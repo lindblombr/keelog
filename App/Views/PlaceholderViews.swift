@@ -25,17 +25,6 @@ struct VesselsPlaceholderView: View {
     }
 }
 
-struct ReviewPlaceholderView: View {
-    var body: some View {
-        PlaceholderPane(
-            symbol: "tray.and.arrow.down",
-            title: "Review queue",
-            note: "What Keelog reads from your documents lands here for a tap to accept — nothing enters history without one.",
-            identifier: "placeholder-review"
-        )
-    }
-}
-
 struct HistoryPlaceholderView: View {
     var body: some View {
         PlaceholderPane(

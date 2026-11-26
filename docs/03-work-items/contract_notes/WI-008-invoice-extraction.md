@@ -1,0 +1,115 @@
+# WI-008 contract notes — invoice extraction + review sheet
+
+For lanes building on this wave (WI-009 matcher/schedule, WI-011 history,
+WI-012 manuals). Implemented from `docs/02-architecture.md` §6/§12,
+`docs/01-design.md` §2/§3/FR-3, and the WI-006/WI-007 contract notes.
+
+## New surfaces
+
+### `KeelogPipelines`
+
+- `InvoiceExtractionPipeline` (`Sources/KeelogPipelines/InvoiceExtraction.swift`)
+  — the `invoiceExtract` job handler. Registration (already wired in
+  `AppContainer.bootstrap()` **before** `resumeAll()`):
+
+  ```swift
+  await jobQueue.register(kind: .invoiceExtract,
+                          handler: InvoiceExtraction.jobHandler(pipeline))
+  ```
+
+  - `Deps` takes the repos + `DocumentStore`; `provider: () async -> ProviderPlan?`
+    is resolved **at job time** (endpoint/capability changes between queue
+    and run are honored); nil ⇒ visible `failed` job with the §14 copy and
+    the document preserved for retry.
+  - `ExtractionMode` routing (FR-3): text layer (`textLayer`) → endpoint
+    `pdf` flag (`providerPDF`) → `vision` flag (`providerVision`) →
+    on-device Vision OCR text (`ocrText`). Decision is `InvoiceExtractionPipeline.route`.
+  - FR-11 cost guard: `CostGuard(pageThreshold:approve:)` fires **before**
+    any picture-mode call when `pageCount > pageThreshold`. Decline = a
+    `failed` job whose message is `ExtractionCopy.costGuardDeclined` and
+    zero provider calls.
+- `RawExtractionEnvelope` — the `documents.raw_extraction` JSON shape after
+  a successful run: `promptVersion`, `mode`, both raw provider payloads,
+  `proposedCodes[] {taskCode,label,lineDescription,page}`,
+  `skippedHourNotes[]`, and the persisted `InvoiceReconciliation.Summary`.
+  `RawExtractionEnvelope.decode(_:)` parses it. On *failure* the column
+  instead holds the raw model text (JobQueue behaviour, unchanged).
+- `InvoicePrompts.promptVersion == "invoice-extract.v1"` — bump on any
+  prompt/schema change so docs/04 §5.3 replays can diff versions.
+- `InvoiceReconciliation` — Σ-lines-vs-subtotal check with the docs/02 §12
+  ±$0.02 tolerance. The review sheet *recomputes* it live from current
+  rows; the extraction stores the same `Summary` for post-mortems.
+  `Summary.bannerText` already contains the card's "Σ lines 1,275.41 vs
+  subtotal 1,352.41 — difference matches '…' lines" wording when the gap
+  equals the bookkeeping rows.
+- `SystemMatcher` — wire `system` enum + port/stbd/gen/hull token rules.
+  Ambiguity resolves to **nil** (yellow row), never a guessed system (L4).
+  Tolerates the `drvetrain` spelling from the §5 DDL comment.
+- `DocReading` — PDFKit text layer per page; `< 20` chars/page average ⇒
+  150 dpi rasterization + Vision `VNRecognizeTextRequest` rev 3.
+
+### Jobs & states
+
+- Success path document states: `queued → running → needsReview`. Accept
+  from the review sheet settles it to `done`. Dedupe refusal ⇒
+  `refusedDuplicate`; parse/truncation/cost-guard decline ⇒ `failed`
+  (retry via the Jobs panel or the review pane's retry button).
+- Cancellation returns the document to `queued` (durable, re-dispatchable).
+
+### Work-item states produced
+
+| Wire evidence | Row state |
+|---|---|
+| final invoice, maintenance line | `needsReview` (+ provenance page/quote) |
+| any line with `isMaintenance == false` | `excludedBookkeeping` (retained) |
+| document classified estimate/deposit (all rows) | `pendingEstimate` |
+| hour-meter reading | `hour_entries` row, `confirmed = 0` (FR-5 gate) |
+| unknown `taskCode` | row `taskCode = nil` + `proposedCodes[]` entry — new codes enter `task_codes` **only** after user acceptance (L10) |
+
+### App layer
+
+- `AppContainer` now exposes `invoices`, `workItems`, `hours` repos and the
+  `CostGuardPromptCenter` (window-level alert; identifiers
+  `cost-guard-approve` / `cost-guard-decline`).
+- Env seam for Eval/UI tests: `KEELOG_UI_STUB_FIXTURE=/path.stub.json`
+  replays a `StubProvider` recording instead of any live endpoint
+  (in addition to the existing `KEELOG_DATA_ROOT` / `KEELOG_INMEMORY_SECRETS`).
+- Review UI: `ReviewQueueView` (left: waiting/failed docs),
+  `InvoiceReviewPane` + `InvoiceReviewModel` (grouping, inline edits,
+  accept/discard/hour confirm, add-category), `AddCategorySheet`.
+  Accessibility identifiers used by the gated XCUITest:
+  `review-accept-all`, `review-accept-selected`, `review-discard`,
+  `review-add-code-<code>`, `review-hour-confirm-<id>`, `add-category-save`.
+
+## Fixtures & recordings (eval)
+
+`Eval/Fixtures/invoices/` — synthetic only: `coastal_wave_9282.pdf` (2-page
+QuickBooks text PDF, `BALANCE DUE $0.00` = paid, 12 maintenance + 3
+bookkeeping lines, Σ matches subtotal exactly),
+`southeastern_ro_5412.pdf` (5-page RO with unit-record Odom/GENSET meters),
+`estimate_coastal_wave_4471.pdf` (Accepted By + rows-don't-sum),
+`deposit_only_4471.pdf`, `multi_system_mix_771.pdf` ($18.50 unexplained
+gap), `scanned_harbor_point_2091.{png,pdf}` (no text layer).
+Matching StubProvider recordings: `stub_recordings/<name>.stub.json`
+(generated by `Scripts/make_invoice_stub_recordings.py`; PDFs by
+`Scripts/make_invoice_fixtures.swift`).
+
+## Deviations / flags for the architect
+
+1. **`WorkItemRepo.totalCost` counts `pendingEstimate` rows.** Its shipped
+   SQL excludes only `rejected`/`excludedBookkeeping`, so estimate lines
+   appear in cost totals even though L2 says estimates "never count as
+   performed work." Landed as specced (rule 9) — WI-011 (History) should
+   either pass a state filter or amend the WI-004 contract deliberately.
+   The WI-008 tests assert the *state* gate (`zero confirmed without
+   accept`), not the total.
+2. **Pipelines → `KeelogKeychain`** import remains (accepted WI-007
+   deviation; used for `SecretRedaction` in `DocReading` logs).
+3. `docs/02` §6 describes two provider calls (classify+header, then
+   lines/hours) — implemented exactly; the lines call reuses the shipped
+   `invoice_extraction` schema verbatim (WI-006 contract), the header call
+   uses a new `invoice_header_extract` schema with `{value,quote,page}`
+   provenance wrappers (L11).
+4. `raw_extraction` column dual meaning: failed ⇒ raw model text (WI-007
+   JobQueue behaviour); success ⇒ `RawExtractionEnvelope` JSON. Consumers
+   should `RawExtractionEnvelope.decode` and treat nil as "raw dump".

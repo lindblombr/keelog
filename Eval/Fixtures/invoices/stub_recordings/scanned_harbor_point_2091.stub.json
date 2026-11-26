@@ -1,0 +1,32 @@
+[
+  {
+    "requestHash": null,
+    "requestMatch": [
+      "invoice_header_extract"
+    ],
+    "response": {
+      "text": "{\"docClass\": \"finalInvoice\", \"classQuote\": \"INVOICE 2091\", \"classPage\": 1, \"header\": {\"vendor\": {\"value\": \"Harbor Point Marina\", \"quote\": \"HARBOR POINT MARINA\", \"page\": 1}, \"invoiceNo\": {\"value\": \"2091\", \"quote\": \"2091\", \"page\": 1}, \"date\": {\"value\": \"2026-08-01\", \"quote\": \"2026-08-01\", \"page\": 1}, \"subtotal\": {\"value\": null, \"quote\": \"SUBTOTAL None\", \"page\": null}, \"tax\": {\"value\": null, \"quote\": null, \"page\": null}, \"total\": {\"value\": 612.5, \"quote\": null, \"page\": null}, \"currency\": {\"value\": \"USD\", \"quote\": null, \"page\": null}, \"paymentStatus\": {\"value\": \"unknown\", \"quote\": null, \"page\": 2}}}",
+      "json": null,
+      "finishReason": "stop",
+      "usage": {
+        "inputTokens": 900,
+        "outputTokens": 500
+      }
+    }
+  },
+  {
+    "requestHash": null,
+    "requestMatch": [
+      "invoice_extraction"
+    ],
+    "response": {
+      "text": "{\"lines\": [{\"desc\": \"PUMP-OUT AND HULL RINSE\", \"part\": null, \"system\": \"hull\", \"taskCode\": \"bottom_maintenance\", \"qty\": 1.0, \"unitCost\": 185.0, \"cost\": 185.0, \"performedOn\": null, \"isMaintenance\": true, \"page\": 1}, {\"desc\": \"CLEAN AND INSPECT THROUGH-HULLS\", \"part\": null, \"system\": \"hull\", \"taskCode\": \"through_hull\", \"qty\": 1.0, \"unitCost\": 240.0, \"cost\": 240.0, \"performedOn\": null, \"isMaintenance\": true, \"page\": 1}, {\"desc\": \"REPLACE CUTLASS BEARING\", \"part\": null, \"system\": \"drivetrain\", \"taskCode\": \"ujoint_service\", \"qty\": 1.0, \"unitCost\": 187.5, \"cost\": 187.5, \"performedOn\": null, \"isMaintenance\": true, \"page\": 1}], \"hours\": [], \"bookkeeping\": []}",
+      "json": null,
+      "finishReason": "stop",
+      "usage": {
+        "inputTokens": 1200,
+        "outputTokens": 900
+      }
+    }
+  }
+]
