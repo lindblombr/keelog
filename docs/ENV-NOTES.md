@@ -1,0 +1,13 @@
+# Environment Notes (orchestrator-owned; safe to cite in dispatches)
+
+Accumulated verified toolchain/host facts that cost a child-agent session to discover.
+
+- **Data-protection Keychain (-34018 errSecMissingEntitlement):** `kSecUseDataProtectionKeychain` items are unreachable from unsigned CLI/SwiftPM test binaries on this host; ad-hoc/dev-cert signing + entitlements gets SIGKILL'd by AMFI (restricted entitlement, no provisioning profile). Only signed app bundles can use the shipping path. Convention adopted (WI-005): gated keychain tests run a file-backed `SecItem*` fallback via an internal-init selector; production path stays spec-exact. UI tests or the running app exercise the real data-protection path.
+- **Xcode 27.0 beta toolchain** accepts MACOSX_DEPLOYMENT_TARGET=14.0 (ADR-003 intact); `import SQLite3` works directly against the macOS SDK — no shim modulemap.
+- XcodeGen 2.49.0 ignores the `TestTarget:` key in project.yml; UI-test host wiring uses `TEST_TARGET_NAME`. KeelogTests (unit) is host-less so it can shell out to Scripts/audit-deps.sh.
+- Debug builds are ad-hoc signed with `get-task-allow`; must be dropped before notarization (noted in Keelog.entitlements).
+- Sandbox container app-support path confirmed at runtime: `~/Library/Containers/com.keelog.app/Data/Library/Application Support/Keelog`.
+
+## Orchestrator decisions log
+- 2026-11-25 (wave 2): WI-005 reduced to KeelogKeychain package only; `ProviderSettingsService` (endpoint CRUD + presets) folded into WI-004's dispatch to avoid two agents in KeelogPersistence.
+- 2026-11-25: architecture §5 DDL comment typos fixed to match JSON spec (`drivetrain`, provenance `{documentId,page,quote}`) — WI-002 had already resolved these in code per docs/05; docs were the stale side.

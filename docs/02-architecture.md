@@ -124,7 +124,7 @@ CREATE TABLE vessels(
 
 CREATE TABLE systems(                -- 'port engine', 'genset', 'hull', …
   id TEXT PRIMARY KEY, vessel_id TEXT NOT NULL REFERENCES vessels(id),
-  kind TEXT NOT NULL,                -- engine|genset|drvetrain|hull|electrical|fuel|steering|safety|other
+  kind TEXT NOT NULL,                -- engine|genset|drivetrain|hull|electrical|fuel|steering|safety|other
   name TEXT NOT NULL, sort INTEGER NOT NULL DEFAULT 0
 );
 
@@ -161,7 +161,7 @@ CREATE TABLE work_items(
   state TEXT NOT NULL,               -- draft|needsReview|confirmed|rejected|excludedBookkeeping|pendingEstimate
   is_maintenance INTEGER NOT NULL DEFAULT 1,
   source TEXT NOT NULL,              -- extraction|manual|estimateConfirmed
-  provenance TEXT,                   -- {doc,page,quote,bbox?} JSON
+  provenance TEXT,                   -- {documentId,page,quote} JSON (docs/05 §4.b)
   created_at TEXT NOT NULL, updated_at TEXT NOT NULL
 );
 
