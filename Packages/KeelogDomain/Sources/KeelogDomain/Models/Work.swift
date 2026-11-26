@@ -1,0 +1,261 @@
+import Foundation
+
+/// `work_items` table (architecture §5) / workItems[] object (JSON spec §4.b).
+/// One logged line of work (or bookkeeping line, `isMaintenance == false`).
+public struct WorkItem: Codable, Sendable, Identifiable, Hashable {
+    /// `work_items.state` — see `Lifecycle` for allowed transitions.
+    public enum State: String, Codable, Sendable, CaseIterable {
+        case draft
+        case needsReview
+        case confirmed
+        case rejected
+        case excludedBookkeeping
+        case pendingEstimate
+    }
+
+    /// `work_items.source`
+    public enum Source: String, Codable, Sendable, CaseIterable {
+        case extraction
+        case manual
+        case estimateConfirmed
+    }
+
+    public var id: UUID
+    public var vesselId: UUID
+    public var systemId: UUID?
+    public var documentId: UUID?
+    /// Date performed (`performed_on`, exported as YYYY-MM-DD).
+    public var performedOn: Date
+    public var description: String
+    public var partNumber: String?
+    public var qty: Double?
+    public var unitCost: Double?
+    public var lineCost: Double?
+    public var taskCode: String?
+    public var state: State
+    public var isMaintenance: Bool
+    public var source: Source
+    public var provenance: Provenance?
+    public var createdAt: Date
+    public var updatedAt: Date
+
+    public init(
+        id: UUID = UUID(),
+        vesselId: UUID,
+        systemId: UUID? = nil,
+        documentId: UUID? = nil,
+        performedOn: Date,
+        description: String,
+        partNumber: String? = nil,
+        qty: Double? = nil,
+        unitCost: Double? = nil,
+        lineCost: Double? = nil,
+        taskCode: String? = nil,
+        state: State,
+        isMaintenance: Bool = true,
+        source: Source,
+        provenance: Provenance? = nil,
+        createdAt: Date = Date(),
+        updatedAt: Date = Date()
+    ) {
+        self.id = id
+        self.vesselId = vesselId
+        self.systemId = systemId
+        self.documentId = documentId
+        self.performedOn = performedOn
+        self.description = description
+        self.partNumber = partNumber
+        self.qty = qty
+        self.unitCost = unitCost
+        self.lineCost = lineCost
+        self.taskCode = taskCode
+        self.state = state
+        self.isMaintenance = isMaintenance
+        self.source = source
+        self.provenance = provenance
+        self.createdAt = createdAt
+        self.updatedAt = updatedAt
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case id
+        case vesselId
+        case systemId
+        case documentId
+        case performedOn
+        case description
+        case partNumber
+        case qty
+        case unitCost
+        case lineCost
+        case taskCode
+        case state
+        case isMaintenance
+        case source
+        case provenance
+        case createdAt
+        case updatedAt
+    }
+}
+
+/// `hour_entries` table (architecture §5) / hourEntries[] object (JSON spec §4.c).
+public struct HourEntry: Codable, Sendable, Identifiable, Hashable {
+    /// `hour_entries.source`
+    public enum Source: String, Codable, Sendable, CaseIterable {
+        case manual
+        case extracted
+    }
+
+    public var id: UUID
+    public var vesselId: UUID
+    public var systemId: UUID
+    public var hours: Double
+    /// Date of the meter reading (`recorded_on`, exported as YYYY-MM-DD).
+    public var recordedOn: Date
+    public var source: Source
+    public var note: String?
+    /// Extracted readings stay unconfirmed until the user accepts (FR-5/L7).
+    public var confirmed: Bool
+
+    public init(
+        id: UUID = UUID(),
+        vesselId: UUID,
+        systemId: UUID,
+        hours: Double,
+        recordedOn: Date,
+        source: Source,
+        note: String? = nil,
+        confirmed: Bool = false
+    ) {
+        self.id = id
+        self.vesselId = vesselId
+        self.systemId = systemId
+        self.hours = hours
+        self.recordedOn = recordedOn
+        self.source = source
+        self.note = note
+        self.confirmed = confirmed
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case id
+        case vesselId
+        case systemId
+        case hours
+        case recordedOn
+        case source
+        case note
+        case confirmed
+    }
+}
+
+/// `maintenance_items` table (architecture §5) / maintenanceItems[] object
+/// (JSON spec §4.d). Trigger fields are exposed as an `Interval` view via
+/// `interval` — storage stays flat per the DDL.
+public struct MaintenanceItem: Codable, Sendable, Identifiable, Hashable {
+    /// `maintenance_items.basis` — where the schedule claim came from.
+    public enum Basis: String, Codable, Sendable, CaseIterable {
+        case manual
+        case web
+        case user
+        case modelInferred
+    }
+
+    /// `maintenance_items.state` — 4-state lifecycle (no bookkeeping/estimate
+    /// states; those are WorkItem-only, see `Lifecycle`).
+    public enum State: String, Codable, Sendable, CaseIterable {
+        case draft
+        case needsReview
+        case confirmed
+        case rejected
+    }
+
+    public var id: UUID
+    public var vesselId: UUID
+    public var systemId: UUID?
+    public var title: String
+    public var detail: String?
+    public var taskCode: String?
+    public var partNumbers: [String]?
+    public var intervalMonths: Int?
+    public var intervalHours: Double?
+    /// Calendar trigger month 1–12 (`due_month`).
+    public var dueMonth: Int?
+    public var warnDays: Int
+    public var baselineDate: Date?
+    public var baselineHours: Double?
+    public var basis: Basis
+    public var state: State
+    public var provenance: Provenance?
+    public var enabled: Bool
+
+    public init(
+        id: UUID = UUID(),
+        vesselId: UUID,
+        systemId: UUID? = nil,
+        title: String,
+        detail: String? = nil,
+        taskCode: String? = nil,
+        partNumbers: [String]? = nil,
+        intervalMonths: Int? = nil,
+        intervalHours: Double? = nil,
+        dueMonth: Int? = nil,
+        warnDays: Int = 30,
+        baselineDate: Date? = nil,
+        baselineHours: Double? = nil,
+        basis: Basis,
+        state: State,
+        provenance: Provenance? = nil,
+        enabled: Bool = true
+    ) {
+        self.id = id
+        self.vesselId = vesselId
+        self.systemId = systemId
+        self.title = title
+        self.detail = detail
+        self.taskCode = taskCode
+        self.partNumbers = partNumbers
+        self.intervalMonths = intervalMonths
+        self.intervalHours = intervalHours
+        self.dueMonth = dueMonth
+        self.warnDays = warnDays
+        self.baselineDate = baselineDate
+        self.baselineHours = baselineHours
+        self.basis = basis
+        self.state = state
+        self.provenance = provenance
+        self.enabled = enabled
+    }
+
+    /// Trigger bundle over the flat DDL columns (WI-013 consumes these).
+    public var interval: Interval {
+        get {
+            Interval(months: intervalMonths, hours: intervalHours, calendarMonth: dueMonth)
+        }
+        set {
+            intervalMonths = newValue.months
+            intervalHours = newValue.hours
+            dueMonth = newValue.calendarMonth
+        }
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case id
+        case vesselId
+        case systemId
+        case title
+        case detail
+        case taskCode
+        case partNumbers
+        case intervalMonths
+        case intervalHours
+        case dueMonth
+        case warnDays
+        case baselineDate
+        case baselineHours
+        case basis
+        case state
+        case provenance
+        case enabled
+    }
+}
