@@ -24,6 +24,7 @@ final class KeelogUITests: XCTestCase {
             app.windows.firstMatch.waitForExistence(timeout: 20),
             "Keelog window never appeared"
         )
+        dismissOnboardingTourIfNeeded(app)   // WI-014: tour covers a fresh root
         return app
     }
 

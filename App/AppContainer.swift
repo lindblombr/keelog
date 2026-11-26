@@ -64,6 +64,8 @@ final class AppContainer {
     let aiVM: AIHelperViewModel
     let callLog: CallLogRepo
     let waits: HelperWaitCenter
+    /// WI-014: File ▸ Export/Import Vessel Data… (WI-010 deferral closed).
+    let dataVM: DataTransferViewModel
 
     /// Full launch sequence (async: migration + taxonomy seed + resumeAll
     /// are actor hops). Construction order per the WI-007 contract:
@@ -387,6 +389,9 @@ final class AppContainer {
         self.waits = waits
         self.aiVM = AIHelperViewModel(
             providerSettings: providerSettings, secrets: secrets, callLog: callLog
+        )
+        self.dataVM = DataTransferViewModel(
+            db: db, store: documentStore, vessels: vessels
         )
     }
 

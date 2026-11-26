@@ -64,6 +64,23 @@ struct KeelogApp: App {
                 Button("Import Manual…") { container?.intakeVM.requestManualImport() }
                     .keyboardShortcut("m", modifiers: [.command, .shift])
                     .disabled(container == nil)
+                Divider()
+                // WI-014 (WI-010 deferral): the interchange file commands.
+                // Export builds the file in memory first and shows what's
+                // in it; Import only ever *plans* until the owner taps
+                // Import on the report sheet.
+                Button(UserCopy.exportMenuTitle) {
+                    if let container {
+                        Task { await container.dataVM.prepareExport() }
+                    }
+                }
+                .keyboardShortcut("e", modifiers: [.command, .option])
+                .disabled(container == nil)
+                Button(UserCopy.importMenuTitle) {
+                    container?.shell.showImportDataPicker = true
+                }
+                .keyboardShortcut("i", modifiers: [.command, .option])
+                .disabled(container == nil)
             }
             // WI-014 (FR-11): the Jobs menu — ⌥-reachable list of what's
             // in flight, retry for failures, one tap into the panel.

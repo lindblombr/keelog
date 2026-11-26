@@ -113,8 +113,10 @@ struct InvoiceReviewPane: View {
         }
     }
 
+    /// Money reads through the single home for currency copy (WI-014
+    /// ruling: one helper, USD v1).
     static func money(_ value: Double) -> String {
-        value.formatted(.currency(code: "USD"))
+        UserCopy.money(value)
     }
 
     private func classNote(_ document: VesselDocument, _ quote: String) -> String {

@@ -47,6 +47,7 @@ final class InvoiceReviewUITests: XCTestCase {
         ]
         app.launch()
         XCTAssertTrue(app.windows.firstMatch.waitForExistence(timeout: 30))
+        dismissOnboardingTourIfNeeded(app)   // WI-014: tour covers a fresh root
 
         // File ▸ Import Invoice… → open panel → go-to-folder → fixture.
         app.menuBars.menuBarItems["File"].click()

@@ -43,11 +43,27 @@ public enum ImportEntity: String, CaseIterable, Sendable, Comparable {
         case .matches: "match"
         }
     }
+
+    /// Plain plural for owner-facing copy (WI-014 import sheet). "boat"
+    /// leads because that's the word the owner uses.
+    public var userPlural: String {
+        switch self {
+        case .vessels: "boats"
+        case .systems: "systems"
+        case .documents: "documents"
+        case .invoices: "invoices"
+        case .workItems: "work items"
+        case .hourEntries: "hour entries"
+        case .maintenanceItems: "maintenance items"
+        case .partsIndex: "parts entries"
+        case .matches: "matches"
+        }
+    }
 }
 
 /// One plain-language problem line, always carrying the offending id and —
 /// when a field is at fault — the JSON field name (card AC 2).
-public struct ImportIssue: Sendable, Equatable, CustomStringConvertible {
+public struct ImportIssue: Sendable, Equatable, Hashable, CustomStringConvertible {
     public var entity: ImportEntity
     public var id: String
     public var field: String?

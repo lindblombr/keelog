@@ -54,6 +54,7 @@ struct ReviewRowView: View {
                     }
                     .buttonStyle(.borderless)
                     .font(.caption)
+                    .accessibilityLabel(UserCopy.reviewRowMaintenanceVoiceOver(counted: row.isMaintenance))
                     .accessibilityIdentifier("review-row-maintenance-\(row.id.uuidString)")
                 }
             }

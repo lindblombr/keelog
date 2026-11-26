@@ -47,6 +47,7 @@ final class ManualLearnUITests: XCTestCase {
         ]
         app.launch()
         XCTAssertTrue(app.windows.firstMatch.waitForExistence(timeout: 30))
+        dismissOnboardingTourIfNeeded(app)   // WI-014: tour covers a fresh root
 
         // File ▸ Import Manual… → go-to-folder → staged PDF.
         app.menuBars.menuBarItems["File"].click()

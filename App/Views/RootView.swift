@@ -33,6 +33,7 @@ struct RootView: View {
         @Bindable var intake = container.intakeVM
         @Bindable var manuals = container.manualsVM
         @Bindable var shell = container.shell
+        @Bindable var data = container.dataVM
 
         NavigationSplitView {
             List(selection: $shell.selection) {
@@ -99,6 +100,40 @@ struct RootView: View {
         // WI-014: boat create/edit raised from the Boats pane or the menu.
         .sheet(item: $shell.boatSheet) { sheet in
             VesselEditorSheet(editingID: sheet.editingID)
+        }
+        // WI-014 (WI-010 deferral): File ▸ Export/Import Vessel Data….
+        // The picker hands bytes to the view-model, which only *plans*
+        // them; the database waits for the sheet's Import tap.
+        .fileImporter(
+            isPresented: $shell.showImportDataPicker,
+            allowedContentTypes: [.json],
+            allowsMultipleSelection: false
+        ) { result in
+            shell.showImportDataPicker = false
+            if case .success(let urls) = result, let url = urls.first {
+                if let data = try? Data(contentsOf: url) {
+                    container.dataVM.beginImport(data: data, fileName: url.lastPathComponent)
+                } else {
+                    container.dataVM.errorNotice =
+                        "Keelog couldn’t read that file. Nothing was changed."
+                }
+            }
+        }
+        .sheet(item: $data.exportTicket) { ticket in
+            ExportReportSheet(ticket: ticket)
+                .environment(container.dataVM)
+        }
+        .sheet(item: $data.importTicket) { ticket in
+            ImportReportSheet(ticket: ticket)
+                .environment(container.dataVM)
+        }
+        .alert("Something went wrong", isPresented: Binding(
+            get: { data.errorNotice != nil },
+            set: { if !$0 { data.errorNotice = nil } }
+        )) {
+            Button("OK") { data.errorNotice = nil }
+        } message: {
+            Text(data.errorNotice ?? "")
         }
         // FR-11: a big picture-mode read asks before it burns the
         // helper's allowance.

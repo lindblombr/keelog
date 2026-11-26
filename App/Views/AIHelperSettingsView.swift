@@ -98,6 +98,7 @@ struct AIHelperSettingsView: View {
                     set: { vm.accessCodeDraft = $0 }
                 ))
                     .frame(maxWidth: 260)
+                    .accessibilityLabel(UserCopy.aiHelperCodeVoiceOver)
                     .accessibilityIdentifier("ai-helper-code-field")
                 Button(UserCopy.aiHelperSaveCodeButton) { Task { await vm.saveAccessCode() } }
                     .disabled(vm.accessCodeDraft.trimmingCharacters(in: .whitespaces).isEmpty)
@@ -121,6 +122,7 @@ struct AIHelperSettingsView: View {
         HStack(spacing: 10) {
             Button(UserCopy.aiHelperTestButton) { Task { await vm.runTest() } }
                 .disabled(vm.testState == .testing)
+                .accessibilityLabel(UserCopy.aiHelperTestVoiceOver)
                 .accessibilityIdentifier("ai-helper-test-button")
             switch vm.testState {
             case .testing:
@@ -153,6 +155,7 @@ struct AIHelperSettingsView: View {
                 Text(optionLine(option)).tag(Optional(option.id))
             }
         }
+        .accessibilityLabel(UserCopy.aiHelperDefaultVoiceOver)
         .accessibilityIdentifier("ai-helper-default-picker")
         if !confirmedLive && !models.isEmpty {
             Text(UserCopy.aiHelperUnconfirmedHint)

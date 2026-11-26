@@ -180,4 +180,7 @@ final class AppShell {
     /// One-line confirmation of a boat action (switched/archived/…),
     /// shown by the Boats pane and cleared from there.
     var notice: String?
+    /// File ▸ Import Vessel Data… raises the JSON picker (RootView owns
+    /// the panel; picking a file only plans — nothing is written there).
+    var showImportDataPicker = false
 }

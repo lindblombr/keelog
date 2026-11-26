@@ -630,4 +630,75 @@ enum UserCopy {
     static func waitingToRetryLabel(seconds: Int) -> String {
         "The helper was busy. Keelog is waiting \(seconds) seconds before trying again."
     }
+
+    // MARK: - WI-014: Export / Import vessel data (File menu)
+
+    static let exportMenuTitle = "Export Vessel Data…"
+    static let importMenuTitle = "Import Vessel Data…"
+    static let exportSheetTitle = "Your export is ready"
+    static let exportIncludesLine =
+        "One file with every boat: its systems, work, hours, schedule, parts and documents."
+    static func exportSizeLine(_ bytes: Int) -> String {
+        let megabytes = Double(bytes) / (1024 * 1024)
+        return "File size: about \(String(format: "%.1f", megabytes)) MB."
+    }
+    static func exportUnassignedNote(_ count: Int) -> String {
+        count == 1
+            ? "1 document had no boat yet, so it isn’t in this file."
+            : "\(count) documents had no boat yet, so they aren’t in this file."
+    }
+    static func exportNullExtractionNote(_ count: Int) -> String {
+        count == 1
+            ? "1 document’s first-draft reading couldn’t be written in the file’s format; the document itself is in the file."
+            : "\(count) documents’ first-draft readings couldn’t be written in the file’s format; the documents themselves are in the file."
+    }
+    static func exportMissingFileNote(_ count: Int) -> String {
+        count == 1
+            ? "1 document’s stored file was missing, so only its notes are in the file."
+            : "\(count) documents’ stored files were missing, so only their notes are in the file."
+    }
+    static let exportSaveButton = "Choose where to save…"
+    static func exportSavedNotice(_ name: String) -> String {
+        "Saved: \(name)"
+    }
+    static let exportCancelButton = "Close"
+
+    static let importSheetTitle = "Before importing, check the plan"
+    static let importModeTitle = "What to do with matches"
+    static let importModeMerge = "Add alongside what’s here"
+    static let importModeReplace = "Replace matching boats’ records"
+    static let importReplaceWarning =
+        "Replace clears the current records for every boat in this file before bringing its copy in. Nothing you keep gets touched."
+    static let importPlanningLabel = "Checking the file…"
+    static func importCountsLine(_ entity: String, _ added: Int, _ skipped: Int, _ rejected: Int) -> String {
+        "\(entity): \(added) to add, \(skipped) already here, \(rejected) that can’t go in"
+    }
+    static let importEmptyPlan = "This file has nothing new to bring in."
+    static func importSkippedLine(_ reason: String) -> String { "Skipped — \(reason)" }
+    static func importRejectedLine(_ reason: String) -> String { "Can’t import — \(reason)" }
+    static let importCommitButton = "Import into Keelog"
+    static let importCommitBlockedNote =
+        "Keelog won’t import until the problems above are sorted out. Closing changes nothing."
+    static let importCancelButton = "Cancel — nothing will change"
+    static func importDoneNotice(_ summary: String) -> String {
+        "Imported: \(summary)"
+    }
+    static let importDoneButton = "Done"
+    static func importFailureNote(_ reason: String) -> String {
+        "The import hit a problem and nothing was changed: \(reason)"
+    }
+
+    // MARK: - WI-014: VoiceOver sentences (settings + review)
+
+    static let aiHelperCodeVoiceOver =
+        "The access code for your helper. Paste it here — Keelog keeps it on this Mac."
+    static let aiHelperTestVoiceOver =
+        "Checks the connection to your helper, then shows what it can do."
+    static let aiHelperDefaultVoiceOver =
+        "Which helper Keelog uses for reading. The first one is the recommendation."
+    static func reviewRowMaintenanceVoiceOver(counted: Bool) -> String {
+        counted
+            ? "This line is counted as maintenance. Tap to stop counting it."
+            : "This line isn’t counted as maintenance. Tap to count it."
+    }
 }
