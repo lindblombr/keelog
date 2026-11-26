@@ -1,0 +1,127 @@
+import KeelogDomain
+import SwiftUI
+
+/// Root window content (WI-007): the drop target for invoice drags
+/// (macOS 14 `.dropDestination`, architecture §2), the file-importers
+/// behind File ▸ Import…, the vessel-prompt sheet, the refusal notice,
+/// and navigation to the placeholder + live feature views.
+struct RootView: View {
+    enum Destination: String, CaseIterable, Identifiable {
+        case boats, review, history, status, manuals, jobs, settings
+        var id: String { rawValue }
+
+        var title: String {
+            switch self {
+            case .boats: "Boats"
+            case .review: "Review"
+            case .history: "History"
+            case .status: "Maintenance Status"
+            case .manuals: "Manuals"
+            case .jobs: "Jobs"
+            case .settings: "Settings"
+            }
+        }
+    }
+
+    @Environment(AppContainer.self) private var container
+    @EnvironmentObject private var probeModel: ProbeModel
+    @State private var selection: Destination? = .boats
+    @State private var showProbeAlert = false
+
+    var body: some View {
+        @Bindable var intake = container.intakeVM
+
+        NavigationSplitView {
+            List(selection: $selection) {
+                ForEach(Destination.allCases) { destination in
+                    Label(destination.title, systemImage: icon(for: destination))
+                        .tag(destination)
+                        .accessibilityIdentifier("nav-\(destination.rawValue)")
+                }
+            }
+            .navigationSplitViewColumnWidth(min: 170, ideal: 190)
+        } detail: {
+            detail
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .dropDestination(for: URL.self) { urls, _ in
+            container.intakeVM.importFiles(urls, source: .drop)
+            return true
+        }
+        .fileImporter(
+            isPresented: $intake.showInvoiceImporter,
+            allowedContentTypes: UserCopy.importAllowedTypes,
+            allowsMultipleSelection: true
+        ) { result in
+            container.intakeVM.handlePicker(result, kind: .invoice)
+        }
+        .fileImporter(
+            isPresented: $intake.showManualImporter,
+            allowedContentTypes: UserCopy.importAllowedTypes,
+            allowsMultipleSelection: true
+        ) { result in
+            container.intakeVM.handlePicker(result, kind: .manual)
+        }
+        .sheet(item: $intake.pendingPrompt) { prompt in
+            VesselPromptSheet(documentIDs: prompt.documentIDs, container: container)
+        }
+        .overlay(alignment: .top) { noticeBanner }
+        .alert("Sandbox container probe", isPresented: $showProbeAlert) {
+            Button("OK") { probeModel.lastResult = nil }
+        } message: {
+            Text(probeModel.lastResult ?? "")
+        }
+        .onChange(of: probeModel.lastResult) { _, newValue in
+            showProbeAlert = newValue != nil
+        }
+        .accessibilityIdentifier("keelog-root")
+    }
+
+    @ViewBuilder
+    private var detail: some View {
+        switch selection ?? .boats {
+        case .boats: VesselsPlaceholderView()
+        case .review: ReviewPlaceholderView()
+        case .history: HistoryPlaceholderView()
+        case .status: StatusPlaceholderView()
+        case .manuals: ManualsPlaceholderView()
+        case .jobs: JobsView()
+        case .settings: SettingsView()
+        }
+    }
+
+    @ViewBuilder
+    private var noticeBanner: some View {
+        @Bindable var intake = container.intakeVM
+        if let notice = intake.notice {
+            HStack(alignment: .top, spacing: 8) {
+                VStack(alignment: .leading, spacing: 4) {
+                    ForEach(notice.split(separator: "\n").map(String.init), id: \.self) { line in
+                        Text(line).frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                }
+                Button("OK") { intake.notice = nil }
+                    .buttonStyle(.borderless)
+                    .accessibilityIdentifier("notice-dismiss")
+            }
+            .padding(10)
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8))
+            .overlay(RoundedRectangle(cornerRadius: 8).stroke(.separator))
+            .padding(8)
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityIdentifier("import-notice-banner")
+        }
+    }
+
+    private func icon(for destination: Destination) -> String {
+        switch destination {
+        case .boats: "sailboat"
+        case .review: "tray.and.arrow.down"
+        case .history: "clock.arrow.circlepath"
+        case .status: "calendar.badge.exclamationmark"
+        case .manuals: "book"
+        case .jobs: "gearshape.2"
+        case .settings: "gear"
+        }
+    }
+}

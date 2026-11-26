@@ -14,15 +14,18 @@ let package = Package(
         .package(path: "../KeelogDomain"),
         .package(path: "../KeelogPersistence"),
         .package(path: "../KeelogAI"),
+        .package(path: "../KeelogKeychain"),
     ],
     targets: [
         .target(
             name: "KeelogPipelines",
-            dependencies: ["KeelogDomain", "KeelogPersistence", "KeelogAI"]
+            dependencies: ["KeelogDomain", "KeelogPersistence", "KeelogAI", "KeelogKeychain"]
         ),
         .testTarget(
             name: "KeelogPipelinesTests",
-            dependencies: ["KeelogPipelines", "KeelogDomain", "KeelogPersistence", "KeelogAI"]
+            dependencies: [
+                "KeelogPipelines", "KeelogDomain", "KeelogPersistence", "KeelogAI", "KeelogKeychain",
+            ]
         ),
     ]
 )
