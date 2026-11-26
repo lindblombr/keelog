@@ -214,9 +214,12 @@ final class AIHelperViewModel {
                 throw KeelogAI.KeelogError.provider(.transport("The helper replied with nothing."))
             }
         } catch {
-            // §14: one paragraph the owner can act on. The typed error's
-            // own message is already plain-language and secret-free.
-            testState = .failed(UserCopy.errorCopy(for: error))
+            // §14: one paragraph the owner can act on — and for the
+            // interactive test, with the actual reason (no retry is coming,
+            // so the generic job copy would be a lie). Log it too so
+            // "check the system log" is a real path.
+            Self.logger.error("helper test failed endpoint=\(endpoint.label, privacy: .public) error=\(String(describing: error), privacy: .public)")
+            testState = .failed(UserCopy.testFailure(error))
             accessCodeDraft = ""
             return
         }

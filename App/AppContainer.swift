@@ -320,6 +320,11 @@ final class AppContainer {
             apiKey: apiKey,
             defaultModel: endpoint.defaultModel ?? "",
             visionModel: endpoint.visionModel,
+            // WI bug-fix (user repro 2026-11-26): the saved per-endpoint
+            // insecure flag was dropped here, so the transport refused the
+            // user's http:// endpoint before any request left and the UI
+            // blamed the network. The row is the source of truth.
+            allowInsecure: endpoint.allowInsecure,
             capabilities: caps
         )
         var sleeper: ProviderTransport.Sleeper?

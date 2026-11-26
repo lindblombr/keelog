@@ -140,6 +140,41 @@ enum UserCopy {
         }
     }
 
+    /// Copy for the interactive Test button. Unlike a background job there
+    /// is no retry coming, so the generic "it'll keep trying" sentences are
+    /// not just unhelpful — they're false (user feedback 2026-11-26: "zero
+    /// clue as to what's wrong"). These carry the error's own diagnostic.
+    static func testFailure(_ error: Error) -> String {
+        if let keelog = error as? KeelogAI.KeelogError {
+            switch keelog {
+            case .provider(let failure):
+                switch failure {
+                case .unauthorized:
+                    return "Your helper got the message but didn't accept the access code. Re-paste it in Settings ▸ AI helper and save it again."
+                case .rateLimited:
+                    return "Your helper is busy right now. Try the test again in a minute."
+                case .server(let status, _):
+                    return "Your helper answered, but reported a problem (status code \(status)). If this helper doesn’t speak the protocol you picked, change “It speaks” in Advanced connection…"
+                case .transport(let reason):
+                    // The reason strings are produced by our own transport
+                    // policy, but error payloads can echo server text, and
+                    // server bodies can echo the access code back (the hosted
+                    // sentinel test proves this boundary stays shut): scrub
+                    // any registered secret before it reaches the screen.
+                    return "Keelog couldn’t reach your helper: "
+                        + SecretRedaction.shared.redact(reason)
+                case .truncated:
+                    return "Your helper answered but ran out of room before finishing. Try the test again."
+                }
+            case .noProviderConfigured:
+                return aiHelperPickHelper
+            default:
+                return errorCopy(for: error)
+            }
+        }
+        return errorCopy(for: error)
+    }
+
     private static func providerCopy(_ failure: KeelogPersistence.KeelogError.ProviderFailure) -> String {
         switch failure {
         case .unauthorized: return "The access code wasn’t accepted. Double-check it in Settings ▸ AI Helper."
