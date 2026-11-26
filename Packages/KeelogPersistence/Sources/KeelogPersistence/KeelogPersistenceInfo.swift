@@ -1,8 +1,9 @@
 import Foundation
 import SQLite3
 
-/// Scaffold placeholder (WI-001). WI-003 replaces this with the SQLDB actor,
-/// Statement/Value wrappers and schema v1 migrations.
+/// Package identity + the libsqlite3 linkage proof left by WI-001.
+/// WI-003's `SQLDB` consumes this (`SQLDB.sqliteLibraryVersion()`); the App
+/// scaffold (`AppContainer`) also reads `sqliteVersion()`.
 public enum KeelogPersistenceInfo: Sendable {
     public static let layerName = "KeelogPersistence"
 
@@ -11,22 +12,4 @@ public enum KeelogPersistenceInfo: Sendable {
     public static func sqliteVersion() -> String {
         String(cString: sqlite3_libversion())
     }
-}
-
-/// Minimal open/execute/close round-trip against `:memory:` used by the
-/// scaffold smoke test; WI-003 supersedes it with the real SQLDB actor.
-func scaffoldMemoryProbe() -> Int32 {
-    var db: OpaquePointer?
-    let opened = sqlite3_open(":memory:", &db)
-    guard opened == SQLITE_OK, let db else {
-        sqlite3_close(db)
-        return opened
-    }
-    defer { sqlite3_close(db) }
-    var statement: OpaquePointer?
-    guard sqlite3_prepare_v2(db, "SELECT 1;", -1, &statement, nil) == SQLITE_OK else {
-        return SQLITE_ERROR
-    }
-    defer { sqlite3_finalize(statement) }
-    return sqlite3_step(statement) == SQLITE_ROW ? SQLITE_OK : SQLITE_ERROR
 }
