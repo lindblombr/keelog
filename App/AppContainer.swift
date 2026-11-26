@@ -55,6 +55,9 @@ final class AppContainer {
     let manualsVM: ManualsViewModel
     let maintenanceReviewVM: MaintenanceReviewModel
     let costGuard: CostGuardPromptCenter
+    /// WI-014 first-run tour + boat-menu plumbing.
+    let onboardingVM: OnboardingViewModel
+    let shell: AppShell
 
     /// Full launch sequence (async: migration + taxonomy seed + resumeAll
     /// are actor hops). Construction order per the WI-007 contract:
@@ -308,6 +311,31 @@ final class AppContainer {
             documents: documents, taskCodes: taskCodes, settings: settings,
             documentStore: documentStore
         )
+        self.onboardingVM = OnboardingViewModel(
+            vessels: vessels, systems: systems, settings: settings
+        )
+        self.shell = AppShell()
+    }
+
+    /// Refresh the Boat menu snapshot (menu bar ▸ Boat). Called after
+    /// every vessel mutation and on pane load.
+    func refreshBoatMenu() async {
+        shell.menuVessels = (try? await vessels.list()) ?? []
+        shell.currentVesselID = try? await settings.currentVesselId()
+    }
+
+    /// Menu-bar "Archive Current Boat" handoff: the working boat just put
+    /// away hands the keys to the next live one (same rule as the pane).
+    func archiveHandoff(archivedID: UUID) async {
+        let rest = ((try? await vessels.list()) ?? []).filter { $0.id != archivedID }
+        if shell.currentVesselID == archivedID {
+            try? await settings.setCurrentVesselId(rest.first?.id)
+        }
+        if let name = ((try? await vessels.list(includeArchived: true)) ?? [])
+            .first(where: { $0.id == archivedID })?.name {
+            shell.notice = UserCopy.boatsArchivedNotice(name)
+        }
+        await refreshBoatMenu()
     }
 }
 

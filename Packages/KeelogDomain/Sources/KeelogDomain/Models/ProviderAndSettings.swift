@@ -97,4 +97,9 @@ public enum SettingsKey: String, Codable, Sendable, CaseIterable {
     /// the deterministic pass never needs a provider, and suggestions
     /// from the assist path stay unconfirmed by construction.
     case matchingModelAssist = "matchingModelAssist"
+    /// WI-014 (FR-8 Flow B): the first-run tour (welcome → "Tell us about
+    /// your boat" → drop nudge) finished or was skipped. ABSENT ⇒ false —
+    /// a fresh install always sees the welcome; the tour stays
+    /// re-showable from the Boat menu afterwards.
+    case onboardingCompleted = "onboardingCompleted"
 }

@@ -27,15 +27,15 @@ struct RootView: View {
 
     @Environment(AppContainer.self) private var container
     @EnvironmentObject private var probeModel: ProbeModel
-    @State private var selection: Destination? = .boats
     @State private var showProbeAlert = false
 
     var body: some View {
         @Bindable var intake = container.intakeVM
         @Bindable var manuals = container.manualsVM
+        @Bindable var shell = container.shell
 
         NavigationSplitView {
-            List(selection: $selection) {
+            List(selection: $shell.selection) {
                 ForEach(Destination.allCases) { destination in
                     Label(destination.title, systemImage: icon(for: destination))
                         .tag(destination)
@@ -74,6 +74,19 @@ struct RootView: View {
         .sheet(item: $manuals.pendingLearnOffer) { document in
             ManualLearnSheet(viewModel: container.manualsVM, document: document, relearn: false)
         }
+        // WI-014: first-run tour (welcome → boat → drop nudge), skippable
+        // from every step, re-showable from the Boat menu.
+        .sheet(isPresented: Binding(
+            get: { container.onboardingVM.showingTour },
+            set: { if !$0 { Task { await container.onboardingVM.skip() } } }
+        )) {
+            OnboardingSheets()
+                .interactiveDismissDisabled(false)
+        }
+        // WI-014: boat create/edit raised from the Boats pane or the menu.
+        .sheet(item: $shell.boatSheet) { sheet in
+            VesselEditorSheet(editingID: sheet.editingID)
+        }
         // FR-11: a big picture-mode read asks before it burns the
         // helper's allowance.
         .alert(
@@ -104,8 +117,8 @@ struct RootView: View {
 
     @ViewBuilder
     private var detail: some View {
-        switch selection ?? .boats {
-        case .boats: VesselsPlaceholderView()
+        switch container.shell.selection ?? .boats {
+        case .boats: VesselsView()
         case .review: ReviewPaneView()
         case .history: HistoryView()
         case .hours: HoursView()

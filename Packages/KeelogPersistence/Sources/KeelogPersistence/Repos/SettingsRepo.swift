@@ -106,6 +106,16 @@ public struct SettingsRepo: Sendable {
         try await setBool(SettingsKey.askEveryImport.rawValue, to: ask)
     }
 
+    /// WI-014 first-run tour — default false until the owner finishes or
+    /// skips the welcome sheets (KeelogDomain.SettingsKey doc).
+    public func onboardingCompleted() async throws -> Bool {
+        try await bool(forKey: SettingsKey.onboardingCompleted.rawValue, default: false)
+    }
+
+    public func setOnboardingCompleted(_ completed: Bool) async throws {
+        try await setBool(SettingsKey.onboardingCompleted.rawValue, to: completed)
+    }
+
     /// Lenient stored-bool parse ("true"/"1"/"yes" ⇄ "false"/"0"/"no").
     static func parseBool(_ text: String) -> Bool? {
         switch text.trimmingCharacters(in: .whitespaces).lowercased() {

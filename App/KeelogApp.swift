@@ -42,7 +42,12 @@ struct KeelogApp: App {
             .task {
                 guard container == nil, bootstrapErrorText == nil else { return }
                 do {
-                    container = try await AppContainer.bootstrap()
+                    let booted = try await AppContainer.bootstrap()
+                    // WI-014: the first-run tour opens only for a fresh
+                    // install; the Boat menu needs its first snapshot.
+                    await booted.onboardingVM.restoreIfNeeded()
+                    await booted.refreshBoatMenu()
+                    container = booted
                 } catch {
                     bootstrapErrorText = UserCopy.errorCopy(for: error)
                 }
@@ -60,12 +65,75 @@ struct KeelogApp: App {
                     .keyboardShortcut("m", modifiers: [.command, .shift])
                     .disabled(container == nil)
             }
+            // WI-014 (FR-1): vessels created/edited/archived/switched from
+            // the menu bar, mirroring the Boats pane.
+            BoatCommands(container: container)
             CommandMenu("Debug") {
                 Button("Sandbox Container Probe…") {
                     probeModel.runProbe()
                 }
                 .keyboardShortcut("d", modifiers: [.command, .option])
             }
+        }
+    }
+}
+
+/// The Boat menu (WI-014): create, edit, archive, switch (⌥-reachable
+/// menu), and re-show the first-run tour.
+private struct BoatCommands: Commands {
+    let container: AppContainer?
+
+    var body: some Commands {
+        CommandMenu("Boat") {
+            Button("New Boat…") {
+                container?.shell.boatSheet = .create
+            }
+            .keyboardShortcut("b", modifiers: [.command, .option])
+            .disabled(container == nil)
+            Button("Edit Current Boat…") {
+                guard let container, let id = container.shell.currentVesselID else { return }
+                container.shell.boatSheet = .edit(id)
+            }
+            .disabled(container?.shell.currentVesselID == nil)
+            Button("Archive Current Boat") {
+                guard let container, let id = container.shell.currentVesselID else { return }
+                Task {
+                    _ = try? await container.vessels.setArchived(id: id, archived: true)
+                    await container.archiveHandoff(archivedID: id)
+                }
+            }
+            .disabled(container?.shell.currentVesselID == nil)
+            Divider()
+            // Switch boat straight from the menu (⌥ access for the whole
+            // panel lives on the Jobs item; the pane itself is one click).
+            Section("Switch boat") {
+                if let container {
+                    if container.shell.menuVessels.isEmpty {
+                        Button("No boats yet") {}.disabled(true)
+                    }
+                    ForEach(container.shell.menuVessels) { vessel in
+                        Button {
+                            Task {
+                                try? await container.settings.setCurrentVesselId(vessel.id)
+                                container.shell.notice = UserCopy.boatsSwitchedNotice(vessel.name)
+                                await container.refreshBoatMenu()
+                            }
+                        } label: {
+                            Label(
+                                vessel.name,
+                                systemImage: vessel.id == container.shell.currentVesselID
+                                    ? "checkmark.circle.fill" : "circle"
+                            )
+                        }
+                        .accessibilityIdentifier("menu-switch-\(vessel.id.uuidString)")
+                    }
+                }
+            }
+            Divider()
+            Button("Show the Welcome Tour Again") {
+                container?.onboardingVM.showTourAgain()
+            }
+            .disabled(container == nil)
         }
     }
 }

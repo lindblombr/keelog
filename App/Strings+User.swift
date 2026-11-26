@@ -432,4 +432,76 @@ enum UserCopy {
     static func openManualPage(_ page: Int?) -> String {
         page.map { "Manual p.\($0)" } ?? "Open the manual"
     }
+
+    // MARK: - First-run tour copy (WI-014, design §5 Flow B)
+
+    static let welcomeTitle = "Welcome to Keelog"
+    static let welcomeBody =
+        "Keelog keeps your boat's maintenance straight: drop in an invoice and it drafts the work, or type it in yourself. Nothing counts until you tap to accept it."
+    static let welcomeStart = "Tell us about your boat"
+    static let welcomeSkip = "Skip — I'll set things up as I go"
+    static let aboutBoatTitle = "Tell us about your boat"
+    static let aboutBoatNamePrompt = "What's the boat called?"
+    static let aboutBoatNamePlaceholder = "Boat name (e.g. Dawn Treader)"
+    static let aboutBoatYearPrompt = "Year built (optional)"
+    static let aboutBoatEnginesPrompt = "What's on board? Tap what applies — you can rename anything."
+    static let aboutBoatCreate = "Create my boat"
+    static let aboutBoatAddLater = "I'll add a boat later"
+    static let onboardingNameNeeded =
+        "Every boat needs a name — even \"My Boat\" works, and you can change it any time."
+    static let onboardingYearNeeded =
+        "That year didn't look right — use digits, like 2007, or leave it blank."
+    static let dropNudgeTitle = "Got invoices or manuals?"
+    static let dropNudgeBody =
+        "Drag any PDF or photo of a bill right onto this window — Keelog saves it and asks which boat it's for. Or use File ▸ Import Invoice… Everything works without any smart setup too: you can log work by hand any time."
+    static let dropNudgeDone = "Got it — take me in"
+
+    // MARK: - Boat management copy (WI-014, FR-1)
+
+    static let boatsTitle = "Your boats"
+    static let boatsAdd = "Add a boat"
+    static let boatsCurrentBadge = "In use now"
+    static let boatsNoneYet =
+        "No boats yet. Add one, or drop an invoice in — Keelog will ask who it belongs to."
+    static let boatsArchivedSection = "Put away (archived)"
+    static let boatsArchiveConfirmTitle = "Put this boat away?"
+    static func boatsArchiveConfirmBody(_ name: String) -> String {
+        "\u{201C}\(name)\u{201D} and its history stay saved — they just step out of the way until you bring the boat back."
+    }
+    static let boatsArchiveAction = "Put away"
+    static let boatsKeepAction = "Keep in use"
+    static let boatsRestoreAction = "Bring back"
+    static func boatsArchivedNotice(_ name: String) -> String {
+        "\u{201C}\(name)\u{201D} is put away. Bring it back any time from the bottom of the Boats list."
+    }
+    static func boatsRestoredNotice(_ name: String) -> String {
+        "\u{201C}\(name)\u{201D} is back in use."
+    }
+    static func boatsSwitchedNotice(_ name: String) -> String {
+        "Now working on \u{201C}\(name)\u{201D} — every list follows this boat."
+    }
+    static let boatEditorCreateTitle = "New boat"
+    static let boatEditorEditTitle = "Edit boat"
+    static let boatEditorNamePrompt = "Boat name"
+    static let boatEditorMakePrompt = "Maker (optional)"
+    static let boatEditorModelPrompt = "Model (optional)"
+    static let boatEditorYearPrompt = "Year built (optional)"
+    static let boatEditorHullPrompt = "Hull ID (optional)"
+    static let boatEditorNotesPrompt = "Notes (optional)"
+    static let boatEditorEnginesPrompt = "Systems on board"
+    static let boatEditorSave = "Save"
+    static let boatEditorCancel = "Cancel"
+    static func boatEditorCreated(_ name: String) -> String {
+        "\u{201C}\(name)\u{201D} is on the books. Its systems show up everywhere work gets logged."
+    }
+    static let boatEditorSaved = "Saved. Your edits are what Keelog keeps."
+    static let boatEditorNameNeeded =
+        "Every boat needs a name — even \"My Boat\" works, and you can change it any time."
+    static let boatEditorYearNeeded =
+        "That year didn't look right — use digits, like 2007, or leave it blank."
+
+    /// VoiceOver: the per-boat row actions read as sentences, not icons.
+    static func boatsUseButton(_ name: String) -> String { "Use “\(name)” from now on" }
+    static func boatsEditButton(_ name: String) -> String { "Edit “\(name)”" }
+    static func boatsArchiveButton(_ name: String) -> String { "Put “\(name)” away" }
 }
