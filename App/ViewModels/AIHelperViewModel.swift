@@ -204,9 +204,25 @@ final class AIHelperViewModel {
             defaultModelName: endpoint.defaultModel,
             log: callLog
         )
+        // No model name → the server 400/404s on an empty model and the
+        // owner sees a wall of model IDs (user repro 2026-11-26). A first
+        // Test seeds the endpoint's default from the helper's own list, so
+        // the ping has a name to ask for AND every later call (including
+        // background jobs) has a model to use.
+        var pingModel = endpoint.defaultModel
+        if pingModel?.isEmpty == true || pingModel == nil {
+            if let first = try? await client.listModels().first {
+                pingModel = first.id
+                var seeded = endpoint
+                seeded.defaultModel = first.id
+                try? await providerSettings.update(seeded)
+                defaultModel = first.id
+            }
+        }
         let ping = ChatRequest(
             messages: [ChatMessage(role: .user, text: "ping")],
-            maxTokens: 16
+            maxTokens: 16,
+            model: pingModel
         )
         do {
             let reply = try await client.chat(ping)
