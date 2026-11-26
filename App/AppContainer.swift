@@ -44,6 +44,7 @@ final class AppContainer {
     let jobsVM: JobsViewModel
     let settingsVM: SettingsViewModel
     let historyVM: HistoryViewModel
+    let hoursVM: HoursViewModel
     let costGuard: CostGuardPromptCenter
 
     /// Full launch sequence (async: migration + taxonomy seed + resumeAll
@@ -126,6 +127,12 @@ final class AppContainer {
             documentStore: documentStore, providerSettings: providerSettings,
             jobQueue: jobQueue, intake: intake, costGuard: costGuard
         )
+        // WI-009 (FR-5 "recalc on hour edits"): hour-log mutations push
+        // a History reload through this seam — the "≈N h at service"
+        // column re-resolves from HoursResolver, nothing is stored.
+        container.hoursVM.onHoursChanged = { [weak container] in
+            await container?.historyVM.reload()
+        }
         return container
     }
 
@@ -203,6 +210,9 @@ final class AppContainer {
             workItems: workItems, hours: hours, systems: systems, vessels: vessels,
             documents: documents, invoices: invoices, taskCodes: taskCodes,
             settings: settings, documentStore: documentStore
+        )
+        self.hoursVM = HoursViewModel(
+            hours: hours, systems: systems, vessels: vessels, settings: settings
         )
     }
 }

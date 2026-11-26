@@ -250,4 +250,71 @@ enum UserCopy {
         let where_ = page.map { "page \($0) of" } ?? "somewhere in"
         return "Keelog read this from \(where_) \(who)."
     }
+
+    // MARK: - Engine hours copy (WI-009, FR-5)
+
+    /// The card's literal reset note — stored verbatim on the reading so
+    /// the hour log itself explains the drop later.
+    static let meterResetNote = "meter replaced/reset"
+
+    /// Hours shown with one decimal + unit, the plausibility-copy form
+    /// ("412.0 h"). Dates render as the stored UTC day.
+    static func meterReadingText(_ hours: Double) -> String {
+        String(format: "%.1f h", hours)
+    }
+
+    @MainActor static func meterReadingDateText(_ date: Date) -> String {
+        HistoryViewModel.dayKeyFormatter.string(from: date)
+    }
+
+    /// The amber question (design FR-5): lower-than-previous is never
+    /// accepted silently — the answer decides what lands.
+    @MainActor static func plausibilityWarning(hours: Double, on date: Date) -> String {
+        "Lower than your last reading (\(meterReadingText(hours)) on "
+            + "\(meterReadingDateText(date))) — meter reset?"
+    }
+
+    /// Equal is fine, but say so — a meter that never moves is worth a
+    /// second look.
+    @MainActor static func plausibilityEqualNote(hours: Double, on date: Date) -> String {
+        "Same as your last reading (\(meterReadingText(hours)) on "
+            + "\(meterReadingDateText(date))) — fine if the meter hasn't moved."
+    }
+
+    /// Source badge words for an hour row (§3 glossary, plain language).
+    static func hourSourceBadge(_ source: HourEntry.Source) -> String {
+        switch source {
+        case .manual: "You added this"
+        case .extracted: "From a document"
+        }
+    }
+
+    static let hoursLoadFailed =
+        "Keelog couldn’t load your hour log right now. Your data is safe — try again in a moment."
+    static let hoursSaveFailed =
+        "That reading didn’t stick. Keelog wrote the details to the system log — please try again."
+
+    static func readingLogged(_ reading: String, _ systemName: String) -> String {
+        "Logged \(reading) h on \(systemName) — the hour log and history keep up."
+    }
+    static func hoursEditSaved() -> String { "Saved. Your reading is what Keelog keeps." }
+    static func readingDeleted(_ reading: String, _ systemName: String) -> String {
+        "Deleted the \(reading) h reading on \(systemName)."
+    }
+    static func readingConfirmed(_ reading: String, _ systemName: String) -> String {
+        "Confirmed \(reading) h on \(systemName) — it counts now."
+    }
+    static func proposalDismissed(_ reading: String, _ systemName: String) -> String {
+        "Dismissed the \(reading) h suggestion for \(systemName) — it never counts."
+    }
+    static func readingsConfirmed(_ count: Int) -> String {
+        "Confirmed \(count) reading\(count == 1 ? "" : "s") — they count now."
+    }
+
+    /// Batch button label ("Confirm 3 new readings from Invoice 9396")
+    /// with the plain-language fallback when no document name is known.
+    static func confirmReadingsLabel(count: Int, from source: String?) -> String {
+        guard let source else { return "Confirm \(count) new readings" }
+        return "Confirm \(count) new reading\(count == 1 ? "" : "s") from \(source)"
+    }
 }
