@@ -2,13 +2,25 @@ PROJECT := Keelog.xcodeproj
 DESTINATION := 'platform=macOS'
 DERIVED := DerivedData
 
-.PHONY: generate build test test-packages probe clean
+.PHONY: generate build release test test-packages probe clean
 
 generate:
 	xcodegen generate
 
 build:
 	xcodebuild -project $(PROJECT) -scheme Keelog -configuration Debug -derivedDataPath $(DERIVED) build
+
+# Release build + drag-install disk image in dist/.
+# Ships without get-task-allow and without the Debug menu; ad-hoc signed
+# (notarization is a separate checklist item in docs/ENV-NOTES.md).
+release:
+	xcodebuild -project $(PROJECT) -scheme Keelog -configuration Release -destination $(DESTINATION) -derivedDataPath $(DERIVED) build
+	@rm -rf dist/staging dist/Keelog.dmg && mkdir -p dist/staging
+	cp -R $(DERIVED)/Build/Products/Release/Keelog.app dist/staging/
+	ln -s /Applications dist/staging/Applications
+	hdiutil create -volname Keelog -srcfolder dist/staging -ov -format UDZO dist/Keelog.dmg >/dev/null
+	@shasum -a 256 dist/Keelog.dmg
+	@echo "dist/Keelog.dmg ready"
 
 test:
 	# XCUITests excluded: the runner cannot initialize on this host without an

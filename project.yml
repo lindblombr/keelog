@@ -53,6 +53,15 @@ targets:
         # through the app executable; Xcode's debug-dylib split hides them
         # behind the stub launcher, so keep one classic executable.
         ENABLE_DEBUG_DYLIB: NO
+        # Xcode 27 beta injects get-task-allow into every ad-hoc-signed
+        # build through this flag, even for Release. We manage the key
+        # explicitly (Keelog.debug.entitlements), so keep injection off.
+        CODE_SIGN_INJECT_BASE_ENTITLEMENTS: NO
+      configs:
+        # Debug-only entitlement file adds get-task-allow for the test
+        # runner; Release (what ships) keeps the lean grant set.
+        Debug:
+          CODE_SIGN_ENTITLEMENTS: App/Keelog.debug.entitlements
     scheme:
       testTargets:
         - KeelogTests

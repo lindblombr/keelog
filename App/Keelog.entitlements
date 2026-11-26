@@ -13,9 +13,8 @@
 	<true/>
 	<key>com.apple.security.network.client</key>
 	<true/>
-	<!-- Debug-scaffold only: lets XCUITest/automation attach. Drop before
-	     notarized release (WI-014 polish pass). -->
-	<key>com.apple.security.get-task-allow</key>
-	<true/>
+	<!-- Debug-scaffold key get-task-allow lives ONLY in Keelog.debug.entitlements
+	     (project.yml attaches that file to the Debug configuration). The
+	     Release build — what ships — has no debugger-attach grant. -->
 </dict>
 </plist>

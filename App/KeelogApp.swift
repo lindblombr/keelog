@@ -88,12 +88,14 @@ struct KeelogApp: App {
             // WI-014 (FR-1): vessels created/edited/archived/switched from
             // the menu bar, mirroring the Boats pane.
             BoatCommands(container: container)
+            #if DEBUG
             CommandMenu("Debug") {
                 Button("Sandbox Container Probe…") {
                     probeModel.runProbe()
                 }
                 .keyboardShortcut("d", modifiers: [.command, .option])
             }
+            #endif
         }
     }
 }
