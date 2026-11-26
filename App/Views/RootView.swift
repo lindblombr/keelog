@@ -40,9 +40,22 @@ struct RootView: View {
                     Label(destination.title, systemImage: icon(for: destination))
                         .tag(destination)
                         .accessibilityIdentifier("nav-\(destination.rawValue)")
+                        // WI-014 (FR-11): the Jobs entry wears a badge so
+                        // work in flight is visible from any pane.
+                        .badge(destination == .jobs ? container.jobsVM.activeCount : 0)
                 }
             }
             .navigationSplitViewColumnWidth(min: 170, ideal: 190)
+            // Badge needs a life of its own: a slow global poller (5 s —
+            // no sub-second timers, NFR-6) so it ticks even while the
+            // Jobs pane is closed.
+            .task {
+                await container.jobsVM.refresh()
+                while !Task.isCancelled {
+                    try? await Task.sleep(nanoseconds: 5_000_000_000)
+                    await container.jobsVM.refresh()
+                }
+            }
         } detail: {
             detail
                 .frame(maxWidth: .infinity, maxHeight: .infinity)

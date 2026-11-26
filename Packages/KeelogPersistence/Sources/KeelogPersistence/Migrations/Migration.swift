@@ -26,6 +26,7 @@ public enum Migrations {
         SchemaV1.migration,
         SchemaV2.migration,
         SchemaV3.migration,
+        SchemaV4.migration,
     ]
 }
 

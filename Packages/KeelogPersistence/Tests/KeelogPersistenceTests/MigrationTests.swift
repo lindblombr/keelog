@@ -180,6 +180,16 @@ private let expectedTables: [(table: String, columns: [Spec])] = [
         col("vision_model", "TEXT"),
         col("capabilities", "TEXT"),
     ]),
+    ("provider_call_log", [
+        col("id", "INTEGER", pk: 1),
+        col("called_at", "TEXT", nn: true),
+        col("helper", "TEXT", nn: true),
+        col("purpose", "TEXT", nn: true),
+        col("system_summary", "TEXT", nn: true),
+        col("user_summary", "TEXT", nn: true),
+        col("attachment_count", "INTEGER", nn: true, dflt: "0"),
+        col("estimated_cost_usd", "REAL"),
+    ]),
     ("settings", [
         col("key", "TEXT", nn: true, pk: 1), // WITHOUT ROWID forces NOTNULL on PK
         col("value", "TEXT"),
@@ -205,15 +215,15 @@ private func tableInfo(_ db: SQLDB, _ table: String) async throws -> [Spec] {
 
 // MARK: - Tests
 
-@Test("migrate v0→v3: version stamped, 15 tables, created_at ISO-8601 UTC")
+@Test("migrate v0→v4: version stamped, 16 tables, created_at ISO-8601 UTC")
 func migrateFreshDatabaseToV1() async throws {
     let db = try SQLDB.openMemory()
     #expect(try await db.currentSchemaVersion() == 0)
 
     let applied = try await db.migrate()
-    #expect(applied == [1, 2, 3])
-    #expect(try await db.currentSchemaVersion() == 3)
-    #expect(try await db.scalar("SELECT value FROM meta WHERE key = 'schema_version';") == .text("3"))
+    #expect(applied == [1, 2, 3, 4])
+    #expect(try await db.currentSchemaVersion() == 4)
+    #expect(try await db.scalar("SELECT value FROM meta WHERE key = 'schema_version';") == .text("4"))
 
     // created_at stamped on first migration, ISO-8601 UTC.
     let created = textOf(try await db.scalar("SELECT value FROM meta WHERE key = 'created_at';"))
@@ -224,7 +234,8 @@ func migrateFreshDatabaseToV1() async throws {
     #expect(formatter.date(from: createdValue) != nil, "created_at not ISO-8601: \(createdValue)")
     #expect(createdValue.hasSuffix("Z"))
 
-    // Exact table set (§5 has 14 tables at v1 + learned_chunks at v2 = 15).
+    // Exact table set (§5 has 14 tables at v1 + learned_chunks at v2
+    // + provider_call_log at v4 = 16).
     let names = try await db
         .query("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name;")
         .compactMap { $0.first?.textValue }
@@ -232,11 +243,11 @@ func migrateFreshDatabaseToV1() async throws {
 
     // Migrations are idempotent: a second pass applies nothing.
     #expect(try await db.migrate().isEmpty)
-    #expect(try await db.currentSchemaVersion() == 3)
+    #expect(try await db.currentSchemaVersion() == 4)
     try await db.close()
 }
 
-@Test("§5 + SchemaV2 contract: PRAGMA table_info matches the embedded expected map for all 15 tables")
+@Test("§5 + SchemaV2 contract: PRAGMA table_info matches the embedded expected map for all 16 tables")
 func schemaMatchesArchitectureSpec() async throws {
     let db = try await migratedMemoryDB()
     for entry in expectedTables {
@@ -263,6 +274,7 @@ func namedIndexesMatchSpec() async throws {
         "hour_doc": "CREATE INDEX hour_doc ON hour_entries(document_id);", // v2, non-unique
         "inv_dedupe": "CREATE UNIQUE INDEX inv_dedupe ON invoices(dedupe_key);",
         "match_pair": "CREATE UNIQUE INDEX match_pair ON matches(maintenance_item_id, work_item_id);",
+        "provider_call_log_called_at": "CREATE INDEX provider_call_log_called_at ON provider_call_log(called_at);", // v4
     ]
     #expect(indexes.compactMap { textOf($0["name"]) } == spec.keys.sorted())
     for row in indexes {
@@ -379,7 +391,7 @@ func failedMigrationRollsBack() async throws {
     #expect(try await db.currentSchemaVersion() == 0)
     #expect(try await db.tableExists("ok") == false) // DDL inside the txn undone
     // The real registry can still land cleanly afterwards (v1 → v3).
-    #expect(try await db.migrate() == [1, 2, 3])
+    #expect(try await db.migrate() == [1, 2, 3, 4])
     try await db.close()
 }
 
@@ -420,7 +432,7 @@ func v1FileUpgradesToV2WithLiveData() async throws {
 
     // Re-open with the full registry: only v2 applies, the row survives.
     let db2 = try SQLDB(fileURL: url)
-    #expect(try await db2.migrate() == [2, 3])
+    #expect(try await db2.migrate() == [2, 3, 4])
     let fetched = try await HourRepo(db: db2).fetch(id: readingID)
     #expect(fetched?.hours == 123.5)
     #expect(fetched?.documentId == nil)
@@ -439,7 +451,7 @@ func migratedFileDatabaseReopensByteStable() async throws {
     // WAL is persistent in the file header once set (§5 line 114).
     #expect(try await db.scalar("PRAGMA journal_mode;") == .text("wal"))
     #expect(try await db.scalar("PRAGMA foreign_keys;") == .int(1))
-    #expect(try await db.migrate() == [1, 2, 3])
+    #expect(try await db.migrate() == [1, 2, 3, 4])
     // Write a row so the file is not a pristine empty schema, then close.
     try await insertVessel(db, id: "fixture-vessel")
     try await db.close()
@@ -451,7 +463,7 @@ func migratedFileDatabaseReopensByteStable() async throws {
 
     // Re-open, re-run migrate (must be a pure no-op), close: byte-stable.
     let db2 = try SQLDB(fileURL: url)
-    #expect(try await db2.currentSchemaVersion() == 3)
+    #expect(try await db2.currentSchemaVersion() == 4)
     #expect(try await db2.migrate().isEmpty)
     #expect(try await db2.scalar("PRAGMA integrity_check;") == .text("ok"))
     #expect(try await db2.scalar("SELECT name FROM vessels WHERE id = 'fixture-vessel';") == .text("Test Boat"))

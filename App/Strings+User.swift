@@ -142,7 +142,7 @@ enum UserCopy {
 
     private static let noHelper =
         "Keelog can’t read documents on its own yet. Paste an access code in Settings ▸ AI Helper to turn that on."
-    private static let storageProblem =
+    static let storageProblem =
         "Keelog hit a storage problem. Your data is safe — please try again."
 
     private static func mediumDate(_ date: Date) -> String {
@@ -185,7 +185,11 @@ enum UserCopy {
         }
     }
 
-    static func historyMoney(_ amount: Double?) -> String {
+    static func historyMoney(_ amount: Double?) -> String { money(amount) }
+
+    /// WI-014 ruling: ONE money helper for every dollar the owner sees
+    /// (USD v1 — per-device currencies stay out of scope for v1).
+    static func money(_ amount: Double?) -> String {
         guard let amount else { return "—" }
         let formatter = NumberFormatter()
         formatter.numberStyle = .currency
@@ -504,4 +508,126 @@ enum UserCopy {
     static func boatsUseButton(_ name: String) -> String { "Use “\(name)” from now on" }
     static func boatsEditButton(_ name: String) -> String { "Edit “\(name)”" }
     static func boatsArchiveButton(_ name: String) -> String { "Put “\(name)” away" }
+
+    // MARK: - WI-014: Settings ▸ AI helper
+
+    static let aiHelperIntro =
+        "Keelog can read your invoices and manuals with an AI helper — a service you sign up for and pay for directly, like an email provider. Keelog works fully without one; you’d just type things in yourself."
+    static let aiHelperWhoTitle = "Who’s your helper?"
+    static let aiHelperCodeTitle = "Access code"
+    static let aiHelperCodeHint =
+        "Paste the code you were given when you signed up. It lives in this Mac’s Keychain — never in Keelog’s files, never in anything Keelog exports."
+    static let aiHelperCodeSaved = "Saved on this Mac ✓"
+    static let aiHelperSaveCodeButton = "Save the code"
+    static let aiHelperTestButton = "Test the connection"
+    static let aiHelperTestingLabel = "Checking…"
+    static let aiHelperConnectedLabel = "✓ Connected"
+    static let aiHelperBestTitle = "Best for reading"
+    static let aiHelperBestHint = "Used when Keelog reads your documents."
+    static let aiHelperFasterTitle = "Reading pages as pictures"
+    static let aiHelperFasterHint =
+        "When pages must be read as pictures, Keelog can use a quicker, cheaper option instead."
+    static let aiHelperUnconfirmedHint =
+        "Keelog couldn’t check your helper’s own list just now, so these are its usual picks."
+    static let aiHelperAdvancedLink = "Advanced connection…"
+    static let aiHelperWhatSendsLink = "What Keelog sends…"
+    static let aiHelperCodeNeeded = "Paste your access code here first."
+    static let aiHelperPickHelper =
+        "Choose who your helper is first — Claude, OpenAI, or an advanced connection."
+
+    // The call-log purposes and their standing summary lines (the raw
+    // instructions are never stored — design FR-8).
+    static let purposeInvoice = "Reading an invoice"
+    static let purposeManual = "Learning from a manual"
+    static let purposeLookup = "Looking up service schedules"
+    static let purposeSettingsTest = "A test check from Settings"
+    static let purposeMatching = "Checking whether work fits the schedule"
+    static let systemSummaryMatching =
+        "Keelog’s standing instructions for pairing work you did with the maintenance schedule."
+    static let systemSummaryInvoice =
+        "Keelog’s standing instructions for turning an invoice into a work list."
+    static let systemSummaryManual =
+        "Keelog’s standing instructions for finding systems and service intervals in a manual."
+    static let systemSummaryLookup =
+        "Keelog’s standing instructions for matching work to service schedules."
+    static let systemSummarySettingsTest =
+        "A short test check — no boat documents were sent."
+
+    /// Counts and sizes standing in for actual content on the trust
+    /// screen ("1 document… 3 page pictures… about 3,200 characters").
+    static func sentSummary(hasPDF: Bool, pictures: Int, characters: Int) -> String {
+        var parts: [String] = []
+        if hasPDF { parts.append("your document (as a PDF)") }
+        if pictures > 0 { parts.append("\(pictures) page picture\(pictures == 1 ? "" : "s")") }
+        if characters > 0 { parts.append("about \(characters) characters of text") }
+        return parts.isEmpty ? "a short message" : parts.joined(separator: ", ")
+    }
+
+    // MARK: - WI-014: "What Keelog sends" (the trust screen)
+
+    static let whatSendsTitle = "What Keelog sends"
+    static let whatSendsIntro =
+        "The honest list: what leaves this Mac when Keelog works with your helper. Nothing leaves unless you set a helper up and import something — and never before you hit import."
+    static let whatSendsSecretLine =
+        "Your access code stays in this Mac’s Keychain. Keelog never writes it into its data, its exports, or its logs — not even on this screen."
+    static let whatSendsRetention = "This list only remembers the last 30 days."
+    static let whatSendsEmpty = "No calls yet — nothing has been sent."
+    static let whatSendsInstructionsWord = "Instructions sent:"
+    static let whatSendsContentWord = "Content:"
+    static func whatSendsSummary(calls: Int, attachments: Int) -> String {
+        "In the last 30 days: \(calls) call\(calls == 1 ? "" : "s"), "
+            + "\(attachments) document\(attachments == 1 ? "" : "s") or page picture\(attachments == 1 ? "" : "s")"
+    }
+    static func whatSendsCostLine(_ money: String?) -> String {
+        money.map { "Cost so far: about \($0) — estimates from published prices, not a bill." }
+            ?? "Cost so far: Keelog couldn’t price these calls."
+    }
+    static func whatSendsAboutCost(_ money: String) -> String { "about \(money)" }
+    static let whatSendsFooter =
+        "Keelog sends your documents and notes to your helper — that’s the point of it. It sends them to nobody else, and never your access code."
+
+    // MARK: - WI-014: Advanced connection sheet
+
+    // (This sheet is the glossary allowlist, but the copy stays plain
+    // anyway — only strings that genuinely need technical words live as
+    // literals inside the sheet file itself.)
+    static let advTitle = "Advanced connection"
+    static let advIntro =
+        "For helpers that aren’t in the list above — a company portal, or something running on your own network."
+    static let advNameTitle = "Name it"
+    static let advTalksTitle = "Which way it talks to Keelog"
+    static let advTalksAnthropic = "The Anthropic way"
+    static let advTalksOpenAI = "The OpenAI way"
+    static let advAddressTitle = "Server address"
+    static let advInsecureTitle = "Allow an unencrypted local address"
+    static let advInsecureWarning =
+        "Unencrypted means anyone on the same network could read what’s sent. Only use this for a server you run yourself, at home."
+    static let advHelperNameTitle = "What to call your helper"
+    static let advHelperNameHint = "Exactly as your server names it, if you know it."
+    static let advSaveButton = "Save this connection"
+    static let advAddButton = "Add a connection"
+    static let advExistingTitle = "Hand-built connections"
+    static let advDeleteButton = "Remove"
+    static let advDeleteConfirmTitle = "Remove this connection?"
+    static let advDeleteConfirmBody =
+        "Keelog will forget the connection and remove its access code from the Keychain. Your other helpers stay as they are."
+    static let advDeleteConfirmAction = "Remove it"
+    static let advDeleteSecretWarn =
+        "Keelog removed the connection, but couldn’t remove its access code from the Keychain. If that worries you, open the Keychain Access app and remove it there."
+    static let advAddressInvalid =
+        "That address won’t work — it needs to start with http:// or https:// and include a real name."
+    static let advAddressNeedsInsecureFlag =
+        "An http:// (unencrypted) address needs the box below checked first."
+
+    // MARK: - WI-014: Jobs waiting-to-retry + menu
+
+    static let waitingToRetryChip = "Waiting to retry"
+    static let jobsMenuTitle = "Jobs"
+    static let jobsMenuEmpty = "No jobs right now"
+    static let jobsMenuOpen = "Open Jobs"
+
+    /// Sentence for the retry chip's VoiceOver label.
+    static func waitingToRetryLabel(seconds: Int) -> String {
+        "The helper was busy. Keelog is waiting \(seconds) seconds before trying again."
+    }
 }

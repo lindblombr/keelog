@@ -1,9 +1,10 @@
 import KeelogDomain
 import SwiftUI
 
-/// WI-007-scope Settings: the FR-1 "always ask which boat" toggle and the
-/// default-boat picker. The AI-helper (FR-8) setup screen arrives with its
-/// own card; the note below is honest about that.
+/// Settings: the FR-1 "always ask which boat" toggle, the default-boat
+/// picker, and — since WI-014 — the full AI-helper setup (its own view;
+/// the placeholder note that lived here is gone now that the real thing
+/// arrived).
 struct SettingsView: View {
     @Environment(AppContainer.self) private var container
 
@@ -33,11 +34,7 @@ struct SettingsView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
-            Section("AI helper") {
-                Text("Keelog reads invoices and manuals with your AI helper. The setup screen for pasting your access code is on its way in an update — everything else works meanwhile.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
+            AIHelperSettingsView()
         }
         .formStyle(.grouped)
         .navigationTitle("Settings")

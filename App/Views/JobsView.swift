@@ -19,7 +19,7 @@ struct JobsView: View {
             } else {
                 List {
                     ForEach(vm.jobs) { job in
-                        JobRow(job: job) { action in
+                        JobRow(job: job, waiting: vm.waitingToRetry) { action in
                             await vm.run(action, on: job)
                         }
                         .accessibilityIdentifier("job-row-\(job.id.uuidString)")
@@ -41,12 +41,24 @@ struct JobsView: View {
 
 private struct JobRow: View {
     let job: JobRecord
+    /// WI-014: the transport is currently in a backoff sleep (FR-11's
+    /// "waiting to retry" moment) — shown on the running job only.
+    let waiting: Bool
     let action: (JobAction) async -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
                 Text(UserCopy.jobTitle(job.kind)).font(.headline)
+                if waiting, job.state == .running {
+                    Text(UserCopy.waitingToRetryChip)
+                        .font(.caption.weight(.medium))
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3)
+                        .background(.yellow.opacity(0.25), in: Capsule())
+                        .accessibilityLabel(UserCopy.waitingToRetryLabel(seconds: 2))
+                        .accessibilityIdentifier("job-waiting-chip")
+                }
                 Spacer()
                 Text(UserCopy.jobStateLabel(job.state))
                     .font(.callout)

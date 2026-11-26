@@ -29,7 +29,7 @@ struct JobsPanelManualTests {
         // every state transition below is the control's doing alone.
         let document = try await seedManualDocument(fixture)
         let job = try await queuedLearnJob(fixture, documentID: document.id)
-        let vm = JobsViewModel(jobQueue: fixture.queue)
+        let vm = JobsViewModel(jobQueue: fixture.queue, waits: HelperWaitCenter())
         await vm.refresh()
         #expect(vm.jobs.contains { $0.id == job.id && $0.state == .queued })
 
@@ -55,7 +55,7 @@ struct JobsPanelManualTests {
         let vm = fixture.makeManualsVM()
         await vm.learn(document)
         await vm.learn(document, relearn: true)
-        let jobsVM = JobsViewModel(jobQueue: fixture.queue)
+        let jobsVM = JobsViewModel(jobQueue: fixture.queue, waits: HelperWaitCenter())
         await jobsVM.refresh()
         #expect(jobsVM.jobs.filter { $0.kind == .manualLearn }.count == 1)
     }

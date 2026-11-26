@@ -65,6 +65,9 @@ struct KeelogApp: App {
                     .keyboardShortcut("m", modifiers: [.command, .shift])
                     .disabled(container == nil)
             }
+            // WI-014 (FR-11): the Jobs menu — ⌥-reachable list of what's
+            // in flight, retry for failures, one tap into the panel.
+            JobsCommands(container: container)
             // WI-014 (FR-1): vessels created/edited/archived/switched from
             // the menu bar, mirroring the Boats pane.
             BoatCommands(container: container)
@@ -73,6 +76,44 @@ struct KeelogApp: App {
                     probeModel.runProbe()
                 }
                 .keyboardShortcut("d", modifiers: [.command, .option])
+            }
+        }
+    }
+}
+
+/// The Jobs menu (WI-014, FR-11): what's in flight, retry for failures,
+/// and one tap into the panel. Badge counts live off the view-model's
+/// slow global poller (RootView), so the menu reflects the same snapshot.
+private struct JobsCommands: Commands {
+    let container: AppContainer?
+
+    var body: some Commands {
+        CommandMenu(UserCopy.jobsMenuTitle) {
+            Button(UserCopy.jobsMenuOpen) {
+                container?.shell.selection = .jobs
+            }
+            .keyboardShortcut("j", modifiers: [.command, .option])
+            .disabled(container == nil)
+            Divider()
+            if let container {
+                let relevant = container.jobsVM.jobs
+                    .filter { !$0.isTerminal || $0.state == .failed }
+                    .prefix(8)
+                if relevant.isEmpty {
+                    Button(UserCopy.jobsMenuEmpty) {}.disabled(true)
+                }
+                ForEach(Array(relevant)) { job in
+                    Button {
+                        container.shell.selection = .jobs
+                    } label: {
+                        Text("\(UserCopy.jobTitle(job.kind)) — \(UserCopy.jobStateLabel(job.state))")
+                    }
+                    if job.state == .failed || job.state == .cancelled {
+                        Button("Retry “\(UserCopy.jobTitle(job.kind))”") {
+                            Task { await container.jobsVM.run(.retry, on: job) }
+                        }
+                    }
+                }
             }
         }
     }

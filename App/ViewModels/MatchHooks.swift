@@ -48,14 +48,22 @@ enum MatchHooks {
         workItems: [WorkItem],
         scheduleItems: [MaintenanceItem]
     ) async {
-        guard let plan = await AppContainer.extractionPlan(
-            settings: container.providerSettings, secrets: container.secrets
+        guard let plan = await AppContainer.resolveHelper(
+            settings: container.providerSettings, secrets: container.secrets,
+            waits: container.waits
         ) else { return }
+        // WI-014: assist calls belong on the trust screen too.
+        let recorder = CallRecordingClient(
+            inner: plan.client, purpose: .matching,
+            helperLabel: plan.endpoint.label,
+            defaultModelName: plan.endpoint.defaultModel,
+            log: container.callLog
+        )
         _ = try? await Matching.assistedPass(
             workItems: workItems,
             scheduleItems: scheduleItems,
             matches: container.matches,
-            plan: Matching.AssistPlan(client: plan.client),
+            plan: Matching.AssistPlan(client: recorder),
             vesselName: nil
         )
     }

@@ -58,6 +58,12 @@ final class AppContainer {
     /// WI-014 first-run tour + boat-menu plumbing.
     let onboardingVM: OnboardingViewModel
     let shell: AppShell
+    /// WI-014 (FR-8): Settings ▸ AI helper, the rolling call log behind
+    /// "What Keelog sends", and the transport-backoff wait the Jobs
+    /// panel surfaces as "Waiting to retry".
+    let aiVM: AIHelperViewModel
+    let callLog: CallLogRepo
+    let waits: HelperWaitCenter
 
     /// Full launch sequence (async: migration + taxonomy seed + resumeAll
     /// are actor hops). Construction order per the WI-007 contract:
@@ -110,6 +116,38 @@ final class AppContainer {
         let stubFile = environment["KEELOG_UI_STUB_FIXTURE"].flatMap {
             $0.isEmpty ? nil : URL(fileURLWithPath: $0)
         }
+        // WI-014: rolling call log (trust screen) + the backoff-wait
+        // surface the Jobs panel reads. Every provider chat the App makes
+        // — live or stub-replayed — goes through `CallRecordingClient`.
+        let callLog = CallLogRepo(db: db)
+        let waits = HelperWaitCenter()
+        /// Plan builder shared by all three pipelines: resolve the helper,
+        /// surface transport backoff through `waits`, and wrap the client
+        /// for the call log under the given `purpose` — so each call kind
+        /// gets its own honest label on the trust screen.
+        let planProvider: @Sendable (CallRecordingClient.Purpose) async
+            -> (client: any ProviderClient, capabilities: Capabilities, visionModel: String?)? = { purpose in
+            if let stubFile, let stub = try? StubProvider(fixtureFile: stubFile) {
+                return (
+                    CallRecordingClient(
+                        inner: stub, purpose: purpose, helperLabel: "Demo replay",
+                        defaultModelName: nil, log: callLog
+                    ),
+                    Capabilities(), nil
+                )
+            }
+            guard let resolved = await AppContainer.resolveHelper(
+                settings: providerSettings, secrets: secrets, waits: waits
+            ) else { return nil }
+            return (
+                CallRecordingClient(
+                    inner: resolved.client, purpose: purpose,
+                    helperLabel: resolved.endpoint.label,
+                    defaultModelName: resolved.endpoint.defaultModel, log: callLog
+                ),
+                resolved.capabilities, resolved.endpoint.visionModel
+            )
+        }
         let extractor = InvoiceExtractionPipeline(
             deps: .init(
                 store: documentStore, documents: documents, invoices: invoices,
@@ -117,12 +155,8 @@ final class AppContainer {
                 systems: systems, vessels: vessels
             ),
             provider: {
-                if let stubFile, let stub = try? StubProvider(fixtureFile: stubFile) {
-                    return .init(client: stub, capabilities: Capabilities(), visionModel: nil)
-                }
-                return await AppContainer.extractionPlan(
-                    settings: providerSettings, secrets: secrets
-                )
+                guard let plan = await planProvider(.invoice) else { return nil }
+                return .init(client: plan.client, capabilities: plan.capabilities, visionModel: plan.visionModel)
             },
             costGuard: CostGuardPromptCenter.guardPolicy(center: costGuard)
         )
@@ -132,12 +166,7 @@ final class AppContainer {
         // them too. The pipeline owns cancel-at-boundary; the App only
         // enqueues (ManualsViewModel) and renders progress (JobsView).
         let manualProvider: @Sendable () async -> ManualLearningPipeline.ProviderPlan? = {
-            if let stubFile, let stub = try? StubProvider(fixtureFile: stubFile) {
-                return .init(client: stub, capabilities: Capabilities(), visionModel: nil)
-            }
-            guard let plan = await AppContainer.extractionPlan(
-                settings: providerSettings, secrets: secrets
-            ) else { return nil }
+            guard let plan = await planProvider(.manual) else { return nil }
             return .init(client: plan.client, capabilities: plan.capabilities, visionModel: plan.visionModel)
         }
         let learner = ManualLearningPipeline(
@@ -156,8 +185,7 @@ final class AppContainer {
                 maintenance: maintenance
             ),
             provider: {
-                let plan = await manualProvider()
-                guard let plan else { return nil }
+                guard let plan = await planProvider(.lookup) else { return nil }
                 return .init(client: plan.client, capabilities: plan.capabilities)
             }
         )
@@ -179,7 +207,8 @@ final class AppContainer {
             invoices: invoices, workItems: workItems, hours: hours,
             maintenance: maintenance, parts: parts, matches: matches, chunks: chunks,
             documentStore: documentStore, providerSettings: providerSettings,
-            jobQueue: jobQueue, intake: intake, costGuard: costGuard
+            jobQueue: jobQueue, intake: intake, costGuard: costGuard,
+            callLog: callLog, waits: waits
         )
         // WI-009 (FR-5 "recalc on hour edits"): hour-log mutations push
         // a History reload through this seam — the "≈N h at service"
@@ -206,21 +235,50 @@ final class AppContainer {
             guard let container else { return }
             await MatchHooks.afterScheduleAccepted(item, container)
         }
+        // WI-014: the Test button builds its client the same way real
+        // jobs do — the seam exists so hosted tests can swap in stubs.
+        container.aiVM.clientFactory = { endpoint, code in
+            AppContainer.rawClient(endpoint: endpoint, apiKey: code, waits: waits)
+        }
         return container
     }
 
     /// Job-time helper resolution: the first enabled endpoint whose access
     /// code is actually present, wired per its protocol. nil ⇒ the job
     /// fails visibly ("no helper configured") and the document survives.
-    nonisolated static func extractionPlan(
+    /// `waits` (WI-014) makes the transport's backoff sleeps visible to
+    /// the Jobs panel; the returned endpoint lets callers label their
+    /// call-log rows honestly.
+    nonisolated static func resolveHelper(
         settings: ProviderSettingsService,
-        secrets: any SecretStore
-    ) async -> InvoiceExtractionPipeline.ProviderPlan? {
+        secrets: any SecretStore,
+        waits: HelperWaitCenter? = nil
+    ) async -> (endpoint: ProviderEndpoint, client: any ProviderClient, capabilities: Capabilities)? {
         guard let endpoint = try? await settings.firstEnabled(), endpoint.enabled,
               let apiKey = try? secrets.get(account: endpoint.id.uuidString),
               !apiKey.isEmpty,
-              let baseURL = URL(string: endpoint.baseUrl)
+              URL(string: endpoint.baseUrl) != nil
         else { return nil }
+        let caps = Capabilities(
+            vision: endpoint.capabilities?.vision ?? false,
+            pdf: endpoint.capabilities?.pdf ?? false,
+            webSearch: endpoint.capabilities?.webSearch ?? false,
+            listModels: endpoint.capabilities?.listModels ?? false
+        )
+        let client = rawClient(endpoint: endpoint, apiKey: apiKey, waits: waits)
+        return (endpoint, client, caps)
+    }
+
+    /// Bare wire client for a stored endpoint (no call-log wrapper):
+    /// shared by the job-time plan and the Settings Test button, which
+    /// wraps it itself. `waits` routes the retry backoff through the
+    /// `ProviderTransport.sleeper` seam so a waiting job reads honestly.
+    nonisolated static func rawClient(
+        endpoint: ProviderEndpoint, apiKey: String, waits: HelperWaitCenter?
+    ) -> any ProviderClient {
+        guard let baseURL = URL(string: endpoint.baseUrl) else {
+            return UnreachableClient()
+        }
         let caps = Capabilities(
             vision: endpoint.capabilities?.vision ?? false,
             pdf: endpoint.capabilities?.pdf ?? false,
@@ -234,10 +292,18 @@ final class AppContainer {
             visionModel: endpoint.visionModel,
             capabilities: caps
         )
-        let client = endpoint.wire == .anthropic
-            ? ProviderWire.anthropic(config)
-            : ProviderWire.openAI(config)
-        return .init(client: client, capabilities: caps, visionModel: endpoint.visionModel)
+        var sleeper: ProviderTransport.Sleeper?
+        if let waits {
+            sleeper = { seconds in
+                await waits.noteWait(seconds: seconds)
+                if seconds > 0 {
+                    try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
+                }
+            }
+        }
+        return endpoint.wire == .anthropic
+            ? ProviderWire.anthropic(config, sleeper: sleeper)
+            : ProviderWire.openAI(config, sleeper: sleeper)
     }
 
     private init(
@@ -261,7 +327,9 @@ final class AppContainer {
         providerSettings: ProviderSettingsService,
         jobQueue: JobQueue,
         intake: ImportPipeline,
-        costGuard: CostGuardPromptCenter
+        costGuard: CostGuardPromptCenter,
+        callLog: CallLogRepo,
+        waits: HelperWaitCenter
     ) {
         self.paths = paths
         self.db = db
@@ -285,7 +353,7 @@ final class AppContainer {
         self.intake = intake
         self.costGuard = costGuard
         self.intakeVM = IntakeViewModel(intake: intake)
-        self.jobsVM = JobsViewModel(jobQueue: jobQueue)
+        self.jobsVM = JobsViewModel(jobQueue: jobQueue, waits: waits)
         self.settingsVM = SettingsViewModel(settings: settings, vessels: vessels)
         self.historyVM = HistoryViewModel(
             workItems: workItems, hours: hours, systems: systems, vessels: vessels,
@@ -315,6 +383,11 @@ final class AppContainer {
             vessels: vessels, systems: systems, settings: settings
         )
         self.shell = AppShell()
+        self.callLog = callLog
+        self.waits = waits
+        self.aiVM = AIHelperViewModel(
+            providerSettings: providerSettings, secrets: secrets, callLog: callLog
+        )
     }
 
     /// Refresh the Boat menu snapshot (menu bar ▸ Boat). Called after
@@ -377,4 +450,19 @@ final class CostGuardPromptCenter {
         pending = nil
         ask?.resume(approved)
     }
+}
+
+/// Fallback client for an endpoint whose stored address can no longer be
+/// parsed (shouldn't happen — validated on write): every call fails with
+/// plain, secret-free copy instead of force-unwrapping.
+private struct UnreachableClient: ProviderClient {
+    func chat(_ req: ChatRequest) async throws -> ChatResponse {
+        throw KeelogAI.KeelogError.provider(.transport(
+            "The saved server address can’t be used. Open Settings ▸ AI helper and check it."
+        ))
+    }
+    func listModels() async throws -> [ModelInfo] {
+        throw KeelogAI.KeelogError.provider(.transport("The saved server address can’t be used."))
+    }
+    func probe() async throws -> Capabilities { Capabilities() }
 }
