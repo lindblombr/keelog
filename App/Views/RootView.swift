@@ -38,12 +38,16 @@ struct RootView: View {
         NavigationSplitView {
             List(selection: $shell.selection) {
                 ForEach(Destination.allCases) { destination in
-                    Label(destination.title, systemImage: icon(for: destination))
+                    // macOS 27 beta pitfall (user-reported): `.badge()` on
+                    // List rows silently KILLS click-selection in a
+                    // NavigationSplitView sidebar (the List stops behaving
+                    // as a source list). The Jobs count therefore renders
+                    // inline in the label text instead (FR-11 kept).
+                    let count = destination == .jobs ? container.jobsVM.activeCount : 0
+                    Label(count > 0 ? "\(destination.title) (\(count))" : destination.title,
+                          systemImage: icon(for: destination))
                         .tag(destination)
                         .accessibilityIdentifier("nav-\(destination.rawValue)")
-                        // WI-014 (FR-11): the Jobs entry wears a badge so
-                        // work in flight is visible from any pane.
-                        .badge(destination == .jobs ? container.jobsVM.activeCount : 0)
                 }
             }
             .navigationSplitViewColumnWidth(min: 170, ideal: 190)
