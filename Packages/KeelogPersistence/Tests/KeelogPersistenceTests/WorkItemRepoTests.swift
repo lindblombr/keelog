@@ -92,7 +92,7 @@ struct WorkItemRepoTests {
         #expect(all.first?.performedOn == fixedDate("2026-03-10"))
     }
 
-    @Test("bookkeeping lines hidden by default; totals exclude them (+ rejected)")
+    @Test("bookkeeping lines hidden by default; totals exclude them (+ rejected, pendingEstimate)")
     func totalsExcludeNonMaintenance() async throws {
         let db = try await migratedMemoryDB()
         let vessel = try await seedVessel(db)
@@ -104,17 +104,42 @@ struct WorkItemRepoTests {
         maintenance.lineCost = 200
         var rejected = makeWorkItem(vessel: vessel, description: "Bad extraction", state: .rejected)
         rejected.lineCost = 999
-        for item in [bookkeeping, maintenance, rejected] { try await repo.insert(item) }
+        var estimate = makeWorkItem(vessel: vessel, description: "Estimate for shaft seal", state: .pendingEstimate, source: .extraction)
+        estimate.lineCost = 400
+        for item in [bookkeeping, maintenance, rejected, estimate] { try await repo.insert(item) }
 
-        // Default view hides the bookkeeping line; rejected stays visible
-        // (the review queue owns it) but never counts in totals.
+        // Default view hides the bookkeeping line; rejected and estimate rows
+        // stay visible (the review queues own them) but never count in totals.
         let maintenanceOnly = try await repo.list(WorkItemQuery(vesselId: vessel.id))
-        #expect(Set(maintenanceOnly.map(\.description)) == ["Oil & filter", "Bad extraction"])
+        #expect(Set(maintenanceOnly.map(\.description)) == ["Oil & filter", "Bad extraction", "Estimate for shaft seal"])
         let everything = try await repo.list(WorkItemQuery(vesselId: vessel.id, includeNonMaintenance: true))
-        #expect(everything.count == 3)
+        #expect(everything.count == 4)
 
+        // L2 rule (WI-010 fix): pendingEstimate excluded from *both* totals —
+        // estimates are not maintenance spend even when non-maintenance
+        // lines are included.
         #expect(try await repo.totalCost(vesselID: vessel.id) == 200)
         #expect(try await repo.totalCost(vesselID: vessel.id, includeNonMaintenance: true) == 700)
+    }
+
+    @Test("totalCost excludes pendingEstimate rows (L2 ruling)")
+    func totalCostExcludesPendingEstimate() async throws {
+        let db = try await migratedMemoryDB()
+        let vessel = try await seedVessel(db)
+        let repo = WorkItemRepo(db: db)
+        _ = try await TaskCodeRepo(db: db).seedBuiltinTaxonomy()
+        var estimate = makeWorkItem(vessel: vessel, description: "Quote: regear drive", state: .pendingEstimate)
+        estimate.lineCost = 1_500
+        var confirmed = makeWorkItem(vessel: vessel, description: "Replaced impeller", state: .confirmed)
+        confirmed.lineCost = 189.50
+        try await repo.insert(estimate)
+        try await repo.insert(confirmed)
+        #expect(try await repo.totalCost(vesselID: vessel.id) == 189.50)
+        // Confirming the estimate (the only legal way it counts) moves it in.
+        var promoted = estimate
+        promoted.state = .confirmed
+        #expect(try await repo.update(promoted))
+        #expect(try await repo.totalCost(vesselID: vessel.id) == 1_689.50)
     }
 
     @Test("delete-by-document returns count; pendingEstimates query")

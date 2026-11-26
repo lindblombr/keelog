@@ -1,0 +1,88 @@
+{
+  "format": "keelog-export",
+  "schemaVersion": 1,
+  "minAppVersion": "1.0",
+  "exportedAt": "2026-11-23T18:04:22Z",
+  "includes": [
+    "vessels"
+  ],
+  "vessels": [
+    {
+      "id": "6e0c4a10-2b47-4a1b-9a5f-9a52f0f6d3aa",
+      "name": "Second Wind",
+      "make": null,
+      "model": null,
+      "hullId": null,
+      "notes": null,
+      "archived": false,
+      "createdAt": "2025-12-31T09:15:00Z",
+      "systems": [
+        {
+          "id": "11111111-1111-4111-8111-111111111111",
+          "kind": "engine",
+          "name": "Port engine",
+          "sort": 10
+        },
+        {
+          "id": "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
+          "kind": "plasma_drive",
+          "name": "Warp drive",
+          "sort": 20
+        }
+      ],
+      "documents": [],
+      "workItems": [
+        {
+          "id": "99999999-9999-4999-8999-999999999999",
+          "systemId": "11111111-1111-4111-8111-111111111111",
+          "documentId": null,
+          "performedOn": "2026-06-05",
+          "description": "Good line — keep me",
+          "partNumber": null,
+          "taskCode": null,
+          "state": "needsReview",
+          "isMaintenance": true,
+          "source": "manual",
+          "provenance": null,
+          "createdAt": "2026-06-12T14:05:40Z",
+          "updatedAt": "2026-06-12T14:05:40Z"
+        },
+        {
+          "id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+          "systemId": "11111111-1111-4111-8111-111111111111",
+          "documentId": null,
+          "performedOn": "2026-07-02",
+          "description": "Exploded line",
+          "partNumber": null,
+          "taskCode": null,
+          "state": "exploded",
+          "isMaintenance": true,
+          "source": "manual",
+          "provenance": null,
+          "createdAt": "2026-07-03T09:00:00Z",
+          "updatedAt": "2026-07-03T09:00:00Z"
+        }
+      ],
+      "hourEntries": [],
+      "maintenanceItems": [
+        {
+          "id": "66666666-6666-4666-8666-666666666666",
+          "systemId": "11111111-1111-4111-8111-111111111111",
+          "title": "Oil change",
+          "detail": null,
+          "taskCode": "oil_change",
+          "partNumbers": null,
+          "intervalMonths": 12,
+          "warnDays": 30,
+          "baselineDate": null,
+          "basis": "telepathy",
+          "state": "confirmed",
+          "enabled": true,
+          "provenance": null
+        }
+      ],
+      "partsIndex": [],
+      "matches": []
+    }
+  ]
+}

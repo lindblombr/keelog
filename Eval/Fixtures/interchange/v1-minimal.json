@@ -1,0 +1,10 @@
+{
+  "format": "keelog-export",
+  "schemaVersion": 1,
+  "minAppVersion": "1.0",
+  "exportedAt": "2026-11-23T18:04:22Z",
+  "includes": [
+    "vessels"
+  ],
+  "vessels": []
+}

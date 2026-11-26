@@ -148,10 +148,12 @@ public struct WorkItemRepo: Sendable {
 
     /// Σ `line_cost` per vessel. Non-maintenance (bookkeeping) lines are
     /// excluded unless asked for, and rows parked in `rejected` /
-    /// `excludedBookkeeping` never count toward totals.
+    /// `excludedBookkeeping` / `pendingEstimate` never count toward totals
+    /// ("estimates never count as maintenance spend" — design L2,
+    /// orchestrator ruling 2026-11-26 folded into WI-010).
     public func totalCost(vesselID: UUID, includeNonMaintenance: Bool = false) async throws -> Double {
         var sql = "SELECT COALESCE(SUM(line_cost), 0) FROM work_items"
-            + " WHERE vessel_id = ? AND state NOT IN ('rejected', 'excludedBookkeeping')"
+            + " WHERE vessel_id = ? AND state NOT IN ('rejected', 'excludedBookkeeping', 'pendingEstimate')"
         if !includeNonMaintenance {
             sql += " AND is_maintenance = 1"
         }

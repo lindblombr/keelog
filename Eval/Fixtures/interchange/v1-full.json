@@ -1,0 +1,318 @@
+{
+  "format": "keelog-export",
+  "schemaVersion": 1,
+  "minAppVersion": "1.0",
+  "exportedAt": "2026-11-23T18:04:22Z",
+  "includes": [
+    "vessels"
+  ],
+  "vessels": [
+    {
+      "id": "0f6f3a1e-2b47-4a1b-9a5f-9a52f0f6d3ab",
+      "name": "Aurora",
+      "make": null,
+      "model": null,
+      "hullId": null,
+      "notes": null,
+      "archived": true,
+      "createdAt": "2026-01-04T12:00:00Z",
+      "systems": [
+        {
+          "id": "a1a1a1a1-a1a1-4a1a-8a1a-a1a1a1a1a1a1",
+          "kind": "hull",
+          "name": "Hull & running gear",
+          "sort": 0
+        }
+      ],
+      "documents": [],
+      "workItems": [],
+      "hourEntries": [],
+      "maintenanceItems": [],
+      "partsIndex": [],
+      "matches": []
+    },
+    {
+      "id": "6e0c4a10-2b47-4a1b-9a5f-9a52f0f6d3aa",
+      "name": "Second Wind",
+      "make": "Sea Ray",
+      "model": "280 Sundancer",
+      "year": 2007,
+      "hullId": "CZ45214B607",
+      "notes": "Freshwater only; shrink-wrap each November.",
+      "archived": false,
+      "createdAt": "2025-12-31T09:15:00Z",
+      "systems": [
+        {
+          "id": "a3a3a3a3-3a3a-4a3a-8a3a-a3a3a3a3a3a3",
+          "kind": "safety",
+          "name": "Safety & lifesaving",
+          "sort": 5
+        },
+        {
+          "id": "11111111-1111-4111-8111-111111111111",
+          "kind": "engine",
+          "name": "Port — Volvo Penta 5.7",
+          "sort": 10
+        },
+        {
+          "id": "22222222-2222-4222-8222-222222222222",
+          "kind": "genset",
+          "name": "Onan Mariner 5.0",
+          "sort": 30
+        }
+      ],
+      "documents": [
+        {
+          "id": "33333333-3333-4333-8333-333333333333",
+          "kind": "invoice",
+          "manualKind": null,
+          "filename": "Invoice 9282.pdf",
+          "mime": "application/pdf",
+          "sha256": "688e940e83e91cdaf310ec3ce1e1b09adf3a4d0d8d80a4e1c84951017677380f",
+          "importedAt": "2026-06-12T14:02:11Z",
+          "status": "done",
+          "docClass": "finalInvoice",
+          "invoice": {
+            "vendor": "Coastal Wave Marine",
+            "invoiceNo": "9282",
+            "invoiceDate": "2026-06-05",
+            "subtotal": 1352.41,
+            "tax": 144.98,
+            "total": 1497.39,
+            "currency": "USD",
+            "paymentStatus": "paid"
+          },
+          "extraction": {
+            "items": [
+              {
+                "lineCost": 237,
+                "partNumber": "710-22-863786A1",
+                "qty": 2
+              }
+            ],
+            "vendor": "Coastal Wave Marine"
+          },
+          "data": "JVBERi0xLjQgS2VlbG9nIFdJLTAxMCBpbnRlcmNoYW5nZSBmaXh0dXJlIGludm9pY2UgKG5vdCBhIHJlYWwgUERGKS4K"
+        },
+        {
+          "id": "77777777-7777-4777-8777-777777777777",
+          "kind": "manual",
+          "manualKind": "owner",
+          "filename": "owner-manual.pdf",
+          "mime": "application/pdf",
+          "sha256": "261aacf8fb01576cc8059acc7bb28ca09e31f18b6c52fb510bf50c7e8566edd7",
+          "importedAt": "2026-02-01T08:30:00Z",
+          "status": "done",
+          "docClass": "manual",
+          "invoice": null,
+          "extraction": null,
+          "data": null
+        }
+      ],
+      "workItems": [
+        {
+          "id": "44444444-4444-4444-8444-444444444444",
+          "systemId": "11111111-1111-4111-8111-111111111111",
+          "documentId": "33333333-3333-4333-8333-333333333333",
+          "performedOn": "2026-06-05",
+          "description": "Replace exhaust manifold drain fittings",
+          "partNumber": "710-22-863786A1",
+          "qty": 2,
+          "unitCost": 118.5,
+          "lineCost": 237,
+          "taskCode": "exhaust_manifold_service",
+          "state": "confirmed",
+          "isMaintenance": true,
+          "source": "extraction",
+          "provenance": {
+            "documentId": "33333333-3333-4333-8333-333333333333",
+            "page": 1,
+            "quote": "FITTING, DRAIN 710-22-863786A1"
+          },
+          "createdAt": "2026-06-12T14:05:40Z",
+          "updatedAt": "2026-06-12T14:09:02Z"
+        },
+        {
+          "id": "88888888-8888-4888-8888-888888888888",
+          "systemId": null,
+          "documentId": null,
+          "performedOn": "2026-09-01",
+          "description": "Marina slip rental — Q3",
+          "partNumber": null,
+          "lineCost": 750,
+          "taskCode": null,
+          "state": "excludedBookkeeping",
+          "isMaintenance": false,
+          "source": "manual",
+          "provenance": null,
+          "createdAt": "2026-09-02T10:00:00Z",
+          "updatedAt": "2026-09-02T10:00:00Z"
+        },
+        {
+          "id": "99999999-9999-4999-8999-999999999999",
+          "systemId": "22222222-2222-4222-8222-222222222222",
+          "documentId": "33333333-3333-4333-8333-333333333333",
+          "performedOn": "2026-06-05",
+          "description": "Raw water pump impeller (from invoice line 3)",
+          "partNumber": "18-6081",
+          "qty": 1,
+          "unitCost": 64.99,
+          "lineCost": 64.99,
+          "taskCode": "impeller_replacement",
+          "state": "needsReview",
+          "isMaintenance": true,
+          "source": "extraction",
+          "provenance": {
+            "documentId": "33333333-3333-4333-8333-333333333333",
+            "page": 1,
+            "quote": "IMPELLER, RAW WATER 18-6081"
+          },
+          "createdAt": "2026-06-12T14:05:40Z",
+          "updatedAt": "2026-06-12T14:05:40Z"
+        },
+        {
+          "id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+          "systemId": "11111111-1111-4111-8111-111111111111",
+          "documentId": null,
+          "performedOn": "2026-07-02",
+          "description": "Estimate: stern gland repack",
+          "partNumber": null,
+          "lineCost": 1500,
+          "taskCode": "shaft_seal_service",
+          "state": "pendingEstimate",
+          "isMaintenance": true,
+          "source": "extraction",
+          "provenance": null,
+          "createdAt": "2026-07-03T09:00:00Z",
+          "updatedAt": "2026-07-03T09:00:00Z"
+        }
+      ],
+      "hourEntries": [
+        {
+          "id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+          "systemId": "11111111-1111-4111-8111-111111111111",
+          "hours": 12,
+          "recordedOn": "2026-08-14",
+          "source": "extracted",
+          "note": null,
+          "confirmed": false
+        },
+        {
+          "id": "b5b5b5b5-b5b5-4b5b-8b5b-b5b5b5b5b5b5",
+          "systemId": "22222222-2222-4222-8222-222222222222",
+          "hours": 3.5,
+          "recordedOn": "2026-08-14",
+          "source": "manual",
+          "note": "Summer passage log",
+          "confirmed": true
+        },
+        {
+          "id": "55555555-5555-4555-8555-555555555555",
+          "systemId": "22222222-2222-4222-8222-222222222222",
+          "hours": 4.8,
+          "recordedOn": "2026-09-30",
+          "source": "manual",
+          "note": "genset hour meter",
+          "confirmed": true
+        }
+      ],
+      "maintenanceItems": [
+        {
+          "id": "66666666-6666-4666-8666-666666666666",
+          "systemId": "11111111-1111-4111-8111-111111111111",
+          "title": "Engine oil & filter change",
+          "detail": null,
+          "taskCode": "oil_change",
+          "partNumbers": [
+            "863777T"
+          ],
+          "intervalMonths": 12,
+          "intervalHours": 100,
+          "warnDays": 30,
+          "baselineDate": null,
+          "baselineHours": 87.5,
+          "basis": "manual",
+          "state": "confirmed",
+          "enabled": true,
+          "provenance": {
+            "documentId": "77777777-7777-4777-8777-777777777777",
+            "page": 42,
+            "quote": "Change engine oil and filter every 100 hours or annually."
+          }
+        },
+        {
+          "id": "c6c6c6c6-c6c6-4c6c-8c6c-c6c6c6c6c6c6",
+          "systemId": null,
+          "title": "Check stuffing box drip",
+          "detail": null,
+          "taskCode": null,
+          "partNumbers": null,
+          "warnDays": 30,
+          "baselineDate": null,
+          "basis": "modelInferred",
+          "state": "needsReview",
+          "enabled": true,
+          "provenance": null
+        },
+        {
+          "id": "d4d4d4d4-d4d4-4d4d-8d4d-d4d4d4d4d4d4",
+          "systemId": "a3a3a3a3-3a3a-4a3a-8a3a-a3a3a3a3a3a3",
+          "title": "Annual safety-equipment survey",
+          "detail": "Flares, extinguishers, bellows",
+          "taskCode": "safety_survey",
+          "partNumbers": null,
+          "dueMonth": 4,
+          "warnDays": 45,
+          "baselineDate": "2026-01-04",
+          "basis": "web",
+          "state": "confirmed",
+          "enabled": false,
+          "provenance": {
+            "url": "https://example.com/yard-checklist",
+            "sourceName": "Harboryard checklist"
+          }
+        }
+      ],
+      "partsIndex": [
+        {
+          "id": "c1c1c1c1-c1c1-4c1c-8c1c-c1c1c1c1c1c1",
+          "documentId": "33333333-3333-4333-8333-333333333333",
+          "partNumber": "863777T",
+          "name": "Oil filter (spin-on)",
+          "systemId": "11111111-1111-4111-8111-111111111111",
+          "provenance": {
+            "documentId": "33333333-3333-4333-8333-333333333333",
+            "page": 1,
+            "quote": "FILTER, LUBE 863777T"
+          }
+        },
+        {
+          "id": "c2c2c2c2-c2c2-4c2c-8c2c-c2c2c2c2c2c2",
+          "documentId": null,
+          "partNumber": null,
+          "name": "Zinc anode (3/4in shaft)",
+          "systemId": null,
+          "provenance": null
+        }
+      ],
+      "matches": [
+        {
+          "id": "f1f1f1f1-f1f1-4f1f-8f1f-f1f1f1f1f1f1",
+          "maintenanceItemId": "66666666-6666-4666-8666-666666666666",
+          "workItemId": "44444444-4444-4444-8444-444444444444",
+          "method": "partNumber",
+          "score": 0.92,
+          "confirmed": true
+        },
+        {
+          "id": "f2f2f2f2-f2f2-4f2f-8f2f-f2f2f2f2f2f2",
+          "maintenanceItemId": "c6c6c6c6-c6c6-4c6c-8c6c-c6c6c6c6c6c6",
+          "workItemId": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+          "method": "user",
+          "score": 1,
+          "confirmed": false
+        }
+      ]
+    }
+  ]
+}

@@ -92,6 +92,18 @@ public struct DocumentRepo: Sendable {
         return try rows.map(Self.document)
     }
 
+    /// Documents with no vessel assigned yet (intake before the vessel
+    /// prompt). The interchange format (§3) nests documents under a vessel,
+    /// so these rows are the export's known blind spot; the Exporter counts
+    /// them so callers can tell the user something was left behind.
+    public func listUnassigned() async throws -> [VesselDocument] {
+        let rows = try await db.rows(
+            "SELECT " + Self.columns + " FROM documents WHERE vessel_id IS NULL"
+                + " ORDER BY imported_at DESC, id ASC;"
+        )
+        return try rows.map(Self.document)
+    }
+
     /// Pipeline status machine driver (pending → queued → running → …).
     /// Legal *ordering* of transitions is pipeline policy (§6/§11); this is
     /// the storage write. False when the row is gone.

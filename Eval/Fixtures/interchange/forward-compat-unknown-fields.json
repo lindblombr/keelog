@@ -1,0 +1,108 @@
+{
+  "format": "keelog-export",
+  "schemaVersion": 1,
+  "minAppVersion": "1.0",
+  "exportedAt": "2026-11-23T18:04:22Z",
+  "includes": [
+    "vessels"
+  ],
+  "futureRootField": {
+    "nested": [
+      1,
+      2,
+      3
+    ],
+    "note": "added by schemaVersion 2"
+  },
+  "vessels": [
+    {
+      "id": "6e0c4a10-2b47-4a1b-9a5f-9a52f0f6d3aa",
+      "name": "Second Wind",
+      "make": "Sea Ray",
+      "model": null,
+      "year": 2007,
+      "hullId": null,
+      "notes": null,
+      "archived": false,
+      "createdAt": "2025-12-31T09:15:00Z",
+      "quantumClass": "sloop",
+      "systems": [
+        {
+          "id": "11111111-1111-4111-8111-111111111111",
+          "kind": "engine",
+          "name": "Port engine",
+          "sort": 10,
+          "torqueCurve": [
+            1,
+            2,
+            3
+          ]
+        }
+      ],
+      "documents": [
+        {
+          "id": "33333333-3333-4333-8333-333333333333",
+          "kind": "invoice",
+          "manualKind": null,
+          "filename": "Invoice 9282.pdf",
+          "mime": "application/pdf",
+          "sha256": "688e940e83e91cdaf310ec3ce1e1b09adf3a4d0d8d80a4e1c84951017677380f",
+          "importedAt": "2026-06-12T14:02:11Z",
+          "status": "done",
+          "docClass": "finalInvoice",
+          "invoice": {
+            "vendor": "Coastal Wave Marine",
+            "invoiceNo": "9282",
+            "invoiceDate": "2026-06-05",
+            "subtotal": 1352.41,
+            "tax": 144.98,
+            "total": 1497.39,
+            "currency": "USD",
+            "paymentStatus": "paid",
+            "loyaltyPoints": 12
+          },
+          "extraction": {
+            "vendor": "Coastal Wave Marine",
+            "futureModelField": {
+              "a": null,
+              "b": [
+                true,
+                2.5
+              ]
+            }
+          },
+          "data": "JVBERi0xLjQgS2VlbG9nIFdJLTAxMCBpbnRlcmNoYW5nZSBmaXh0dXJlIGludm9pY2UgKG5vdCBhIHJlYWwgUERGKS4K",
+          "hologramTag": "none"
+        }
+      ],
+      "workItems": [
+        {
+          "id": "44444444-4444-4444-8444-444444444444",
+          "systemId": "11111111-1111-4111-8111-111111111111",
+          "documentId": "33333333-3333-4333-8333-333333333333",
+          "performedOn": "2026-06-05",
+          "description": "Replace exhaust manifold drain fittings",
+          "partNumber": "710-22-863786A1",
+          "qty": 2,
+          "unitCost": 118.5,
+          "lineCost": 237.0,
+          "taskCode": "exhaust_manifold_service",
+          "state": "confirmed",
+          "isMaintenance": true,
+          "source": "extraction",
+          "provenance": {
+            "documentId": "33333333-3333-4333-8333-333333333333",
+            "page": 1,
+            "quote": "FITTING, DRAIN 710-22-863786A1"
+          },
+          "createdAt": "2026-06-12T14:05:40Z",
+          "updatedAt": "2026-06-12T14:09:02Z"
+        }
+      ],
+      "hourEntries": [],
+      "maintenanceItems": [],
+      "partsIndex": [],
+      "matches": []
+    }
+  ]
+}

@@ -122,12 +122,71 @@ public actor DocumentStore {
         refCounts[digest, default: 0] += 1
         return StoredDoc(
             sha256: digest,
-            storedPath: "documents/" + fileName,
+            storedPath: Self.storedPath(sha256: digest, filename: fileURL.lastPathComponent, mimeHint: nil),
             url: dest,
             mime: mime,
             originalFilename: fileURL.lastPathComponent,
             byteCount: byteCount
         )
+    }
+
+    /// Ingest raw bytes (JSON-interchange embedded `data`, docs/05 §4.a).
+    /// Same content-addressed rules as ``ingest(fileURL:)``; the extension
+    /// comes from `filename` or `mimeHint` (either may supply it), falling
+    /// back to `bin` when neither maps to an FR-2 type — the bytes are still
+    /// stored under their true sha256, only the suffix is a guess.
+    public func ingest(data: Data, filename: String, mimeHint: String?) throws -> StoredDoc {
+        let digest = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+        let path = Self.storedPath(sha256: digest, filename: filename, mimeHint: mimeHint)
+        let dest = url(for: path)
+        if !fileManager.fileExists(atPath: dest.path) {
+            try fileManager.createDirectory(at: documentsDirectory, withIntermediateDirectories: true)
+            let temp = documentsDirectory.appendingPathComponent(".import-" + UUID().uuidString)
+            do {
+                try data.write(to: temp, options: .atomic)
+                if fileManager.fileExists(atPath: dest.path) {
+                    try? fileManager.removeItem(at: temp)
+                } else {
+                    try fileManager.moveItem(at: temp, to: dest)
+                }
+            } catch {
+                try? fileManager.removeItem(at: temp)
+                throw error
+            }
+        }
+        refCounts[digest, default: 0] += 1
+        let resolvedMime = UTType(filenameExtension: dest.pathExtension)?.preferredMIMEType
+            ?? mimeHint ?? "application/octet-stream"
+        return StoredDoc(
+            sha256: digest,
+            storedPath: path,
+            url: dest,
+            mime: resolvedMime,
+            originalFilename: filename,
+            byteCount: data.count
+        )
+    }
+
+    /// The canonical `documents/<sha>.<ext>` relative path for content under
+    /// `sha256`. Single source of truth so the interchange Importer can
+    /// derive `stored_path` *before* the file write (DB rows commit first;
+    /// docs/05 §6 "documents with matching sha256 keep storage files").
+    public static func storedPath(sha256: String, filename: String?, mimeHint: String?) -> String {
+        "documents/" + sha256 + "." + fileExtension(filename: filename, mimeHint: mimeHint)
+    }
+
+    /// Extension for a stored copy: filename extension wins, mime is the
+    /// fallback, `bin` when neither maps to a supported FR-2 type.
+    private static func fileExtension(filename: String?, mimeHint: String?) -> String {
+        if let filename {
+            let ext = (filename as NSString).pathExtension.lowercased()
+            if !ext.isEmpty, mime(forFileExtension: ext) != nil { return ext }
+        }
+        if let mimeHint, let type = UTType(mimeType: mimeHint), supportedTypes.contains(type),
+           let ext = type.preferredFilenameExtension {
+            return ext
+        }
+        return "bin"
     }
 
     /// Card-exact spelling (`import(fileURL:)`); delegates to ``ingest(fileURL:)``
