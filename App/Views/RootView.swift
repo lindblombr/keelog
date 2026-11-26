@@ -99,7 +99,7 @@ struct RootView: View {
         switch selection ?? .boats {
         case .boats: VesselsPlaceholderView()
         case .review: ReviewQueueView()
-        case .history: HistoryPlaceholderView()
+        case .history: HistoryView()
         case .status: StatusPlaceholderView()
         case .manuals: ManualsPlaceholderView()
         case .jobs: JobsView()

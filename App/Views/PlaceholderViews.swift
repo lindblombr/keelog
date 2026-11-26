@@ -25,17 +25,6 @@ struct VesselsPlaceholderView: View {
     }
 }
 
-struct HistoryPlaceholderView: View {
-    var body: some View {
-        PlaceholderPane(
-            symbol: "clock.arrow.circlepath",
-            title: "Work history",
-            note: "Every accepted job, under its system and its boat.",
-            identifier: "placeholder-history"
-        )
-    }
-}
-
 struct StatusPlaceholderView: View {
     var body: some View {
         PlaceholderPane(

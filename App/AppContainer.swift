@@ -43,6 +43,7 @@ final class AppContainer {
     let intakeVM: IntakeViewModel
     let jobsVM: JobsViewModel
     let settingsVM: SettingsViewModel
+    let historyVM: HistoryViewModel
     let costGuard: CostGuardPromptCenter
 
     /// Full launch sequence (async: migration + taxonomy seed + resumeAll
@@ -198,6 +199,11 @@ final class AppContainer {
         self.intakeVM = IntakeViewModel(intake: intake)
         self.jobsVM = JobsViewModel(jobQueue: jobQueue)
         self.settingsVM = SettingsViewModel(settings: settings, vessels: vessels)
+        self.historyVM = HistoryViewModel(
+            workItems: workItems, hours: hours, systems: systems, vessels: vessels,
+            documents: documents, invoices: invoices, taskCodes: taskCodes,
+            settings: settings, documentStore: documentStore
+        )
     }
 }
 

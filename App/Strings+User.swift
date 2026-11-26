@@ -144,4 +144,110 @@ enum UserCopy {
         formatter.timeStyle = .none
         return formatter.string(from: date)
     }
+
+    // MARK: - Work history copy (WI-011, FR-4)
+
+    /// "≈412 h at service" / "hours unknown" — never a fabricated 0
+    /// (FR-5 acceptance). Whole readings drop the decimal.
+    static func hoursAtServiceText(_ hours: Double?) -> String {
+        guard let hours else { return "hours unknown" }
+        let value = hours == hours.rounded()
+            ? String(Int(hours))
+            : String(format: "%.1f", hours)
+        return "≈\(value) h at service"
+    }
+
+    /// Source badge words (design §3: plain language, no internals).
+    static func sourceBadge(_ source: WorkItem.Source) -> String {
+        switch source {
+        case .extraction: "From a document"
+        case .manual: "You added this"
+        case .estimateConfirmed: "From an estimate"
+        }
+    }
+
+    /// Row state in owner words (never the raw lifecycle spellings).
+    static func stateLabel(_ state: WorkItem.State) -> String {
+        switch state {
+        case .draft: "Draft — not counted yet"
+        case .needsReview: "Waiting for your tap in Review"
+        case .confirmed: "Counted work"
+        case .rejected: "Discarded — never counted"
+        case .excludedBookkeeping: "Bookkeeping — not maintenance"
+        case .pendingEstimate: "Estimate — not work yet"
+        }
+    }
+
+    static func historyMoney(_ amount: Double?) -> String {
+        guard let amount else { return "—" }
+        let formatter = NumberFormatter()
+        formatter.numberStyle = .currency
+        formatter.currencyCode = "USD"
+        return formatter.string(from: NSNumber(value: amount)) ?? "$\(amount)"
+    }
+
+    /// Group header for the by-day grouping. Formatted from UTC
+    /// components: work dates are stored as UTC days, and a local-time
+    /// formatter would show the day before west of Greenwich.
+    /// MainActor-only with cached formatters: the by-date grouping of a
+    /// 10k-row history calls this thousands of times per interaction.
+    @MainActor private static let dayTitleFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.dateStyle = .medium
+        formatter.timeStyle = .none
+        formatter.timeZone = TimeZone(identifier: "UTC")
+        return formatter
+    }()
+
+    @MainActor static func dayTitle(_ date: Date) -> String {
+        dayTitleFormatter.string(from: date)
+    }
+
+    @MainActor private static let dayAndTimeFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.dateStyle = .medium
+        formatter.timeStyle = .short
+        return formatter
+    }()
+
+    @MainActor private static func dayAndTime(_ date: Date) -> String {
+        dayAndTimeFormatter.string(from: date)
+    }
+
+    // Status lines for the panes.
+
+    static let historyLoadFailed =
+        "Keelog couldn’t load the history right now. Your data is safe — try again in a moment."
+    static let historySaveFailed =
+        "That change didn’t stick. Keelog wrote the details to the system log — please try again."
+    static let categoryRejected =
+        "That category name didn’t work — try a short one."
+    static let transitionNotPossible =
+        "That reclassification isn’t available for this row."
+
+    static func editSaved() -> String { "Saved. Your edit is what Keelog keeps." }
+    static func workLogged(_ description: String) -> String {
+        "Logged “\(description)” — thanks for keeping the book straight."
+    }
+    static func workDeleted(_ description: String) -> String {
+        "Deleted “\(description)” from the history."
+    }
+    static func workRestored(_ description: String) -> String {
+        "Brought “\(description)” back."
+    }
+    static func movedToNotCounted(_ description: String) -> String {
+        "“\(description)” now sits under “Not counted as maintenance”."
+    }
+
+    /// "Show what Keelog read" headline for a hand-logged row (L11).
+    @MainActor
+    static func readByYou(_ date: Date) -> String {
+        "You added this by hand on \(dayAndTime(date)) — nothing was read from a document."
+    }
+
+    /// …and for a row that came out of a document.
+    static func readFromDocument(who: String, page: Int?) -> String {
+        let where_ = page.map { "page \($0) of" } ?? "somewhere in"
+        return "Keelog read this from \(where_) \(who)."
+    }
 }

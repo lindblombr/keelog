@@ -49,9 +49,14 @@ targets:
         INFOPLIST_FILE: App/Info.plist
         GENERATE_INFOPLIST_FILE: NO
         CODE_SIGN_ENTITLEMENTS: App/Keelog.entitlements
+        # Hosted @testable tests (KeelogAppTests) link internal symbols
+        # through the app executable; Xcode's debug-dylib split hides them
+        # behind the stub launcher, so keep one classic executable.
+        ENABLE_DEBUG_DYLIB: NO
     scheme:
       testTargets:
         - KeelogTests
+        - KeelogAppTests
         - KeelogUITests
       gatherCoverageData: false
 
@@ -66,6 +71,35 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.keelog.app.tests
+        GENERATE_INFOPLIST_FILE: YES
+
+  # WI-011: view-model tests for code that lives IN the app target must
+  # run hosted (`@testable import Keelog`). KeelogTests deliberately stays
+  # host-less (ENV-NOTES: it shells out to Scripts/audit-deps.sh, which the
+  # sandbox would block), so the app-VM suite gets its own host-injected
+  # bundle. No launch environment is set: the host app bootstraps into the
+  # container it already owns; the suite below never touches it (its own
+  # `:memory:` databases do the work).
+  KeelogAppTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources:
+      - Tests/KeelogAppTests
+    dependencies:
+      # Explicit host dependency so `import Keelog` resolves module-first
+      # (TEST_TARGET_NAME below supplies TEST_HOST/BUNDLE_LOADER).
+      - target: Keelog
+      - package: KeelogDomain
+      - package: KeelogPersistence
+      # `@testable import Keelog` re-loads the whole app module — it needs
+      # the app's full package graph resolvable to load at all.
+      - package: KeelogPipelines
+      - package: KeelogAI
+      - package: KeelogKeychain
+    settings:
+      base:
+        TEST_TARGET_NAME: Keelog # host-inject into the app (XcodeGen 2.49: no TestTarget key)
+        PRODUCT_BUNDLE_IDENTIFIER: com.keelog.app.apptests
         GENERATE_INFOPLIST_FILE: YES
 
   KeelogUITests:
