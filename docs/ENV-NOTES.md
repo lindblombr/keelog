@@ -9,5 +9,6 @@ Accumulated verified toolchain/host facts that cost a child-agent session to dis
 - Sandbox container app-support path confirmed at runtime: `~/Library/Containers/com.keelog.app/Data/Library/Application Support/Keelog`.
 
 ## Orchestrator decisions log
-- 2026-11-25 (wave 2): WI-005 reduced to KeelogKeychain package only; `ProviderSettingsService` (endpoint CRUD + presets) folded into WI-004's dispatch to avoid two agents in KeelogPersistence.
+- 2026-11-25 (wave 2): WI-005 reduced to KeelogKeychain package only; `ProviderSettingsService` (endpoint CRUD + presets) folded into WI-004's dispatch to avoid two agents in KeelogPersistence. WI-004 may add a KeelogKeychain path dependency to KeelogPersistence's Package.swift.
+- 2026-11-25 (wave 3): WI-006 may add a KeelogKeychain path dependency to KeelogAI's Package.swift (SecretStore injection + SecretRedaction before os_log). KeelogAI's real-Keychain data-protection path is untestable in CLI (see -34018 above) — AI tests use InMemorySecretStore.
 - 2026-11-25: architecture §5 DDL comment typos fixed to match JSON spec (`drivetrain`, provenance `{documentId,page,quote}`) — WI-002 had already resolved these in code per docs/05; docs were the stale side.
