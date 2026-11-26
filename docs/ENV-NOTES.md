@@ -39,3 +39,12 @@ Accumulated verified toolchain/host facts that cost a child-agent session to dis
 
 **Also this batch (user UX feedback).** "Hard to know where to click" → every AI-helper/Advanced-sheet text input is now a labeled row with a `.roundedBorder` field and grayed example prompts (`Paste it here`, `https://…`, `My helper`).
 
+
+## 2026-11-26 (late-2) - USER BUG: Test-connection "zero clue" -> five-bug chain, all live-reproduced against the user's bigmac endpoint
+
+1. rawClient dropped endpoint.allowInsecure, so http endpoints were refused pre-flight and blamed on the network. (eb3ab65)
+2. Interactive Test collapsed every provider error into the background-job sentence ("it will keep trying"). New UserCopy.testFailure carries the typed diagnosis; transport reasons pass through SecretRedaction (the hosted sentinel test caught the first version leaking a server-echoed code). Logged under com.keelog.app/ai-helper. (eb3ab65)
+3. Anthropic wire path /v1/messages + a user base ending in /v1 produced /v1/v1/messages -> HTTP 404. validatedURL now refuses to double the prefix; regression test pins it. (0d41617)
+4. Empty default_model made the server 404 with a wall of model IDs. Test now seeds the endpoint's default from the helper's own list on first run (bigmac got Qwen3.8-Flash-Next-oQ4e-mtp, verified in the DB row).
+5. Reasoning-budget models spend the whole 16-token ping on hidden thinking -> "replied with nothing" throw. An answered round trip IS the proof of connectivity; an empty body now passes. Same omlx pitfall the Python keelog documented.
+Live progression via os_log: pre-flight refusal -> HTTP 404 -> ping reached the model (auth accepted). Remaining proof (green Test state) = one user click; everything beyond the ping is try?-guarded. make test SUCCEEDED (94 hosted) + eval PASS at every step.
