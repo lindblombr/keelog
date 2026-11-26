@@ -538,6 +538,24 @@ enum UserCopy {
     static let boatEditorHullPrompt = "Hull ID (optional)"
     static let boatEditorNotesPrompt = "Notes (optional)"
     static let boatEditorEnginesPrompt = "Systems on board"
+    static let boatEditorAddSystem = "Add a system"
+    static let aboutBoatSystemsLater = "Add, rename or remove any of these later under Boat settings — engines, gensets, hull, anything you maintain by."
+    static let boatEditorSystemNameNeeded = "Every system needs a name — or remove the blank one."
+    static let boatEditorSystemStillUsed = "still has history recorded against it — move that work to another system first."
+    static let boatEditorSystemsEmpty = "No systems yet. Add the ones this boat actually has — engines, gensets, hull, electrical, whatever you maintain by. None is required."
+    static func boatEditorKindLabel(_ kind: KeelogDomain.SystemNode.SystemKind) -> String {
+        switch kind {
+        case .engine: return "Engine"
+        case .genset: return "Genset"
+        case .drivetrain: return "Drivetrain"
+        case .hull: return "Hull & bottom"
+        case .electrical: return "Electrical"
+        case .fuel: return "Fuel"
+        case .steering: return "Steering"
+        case .safety: return "Safety"
+        case .other: return "Other"
+        }
+    }
     static let boatEditorSave = "Save"
     static let boatEditorCancel = "Cancel"
     static func boatEditorCreated(_ name: String) -> String {

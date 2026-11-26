@@ -74,6 +74,9 @@ private struct AboutBoatPane: View {
                     EngineChipRow(vm: vm, chip: chip)
                 }
             }
+            Text(UserCopy.aboutBoatSystemsLater)
+                .font(.callout)
+                .foregroundStyle(.secondary)
             if let notice = vm.notice {
                 Text(notice)
                     .font(.callout)
