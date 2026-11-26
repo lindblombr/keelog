@@ -284,10 +284,23 @@ final class AppContainer {
         secrets: any SecretStore,
         waits: HelperWaitCenter? = nil
     ) async -> (endpoint: ProviderEndpoint, client: any ProviderClient, capabilities: Capabilities)? {
-        guard let endpoint = try? await settings.firstEnabled(), endpoint.enabled,
+        // Selection order (user bug 2026-11-26): the endpoint the owner
+        // actually configured wins — the default endpoint first, then any
+        // enabled endpoint whose access code is present. The old form only
+        // ever probed `firstEnabled()`, so a second enabled preset row
+        // without a code (e.g. an untouched OpenAI preset) shadowed the
+        // working bigmac endpoint and jobs died with "no helper".
+        let all = (try? await settings.list()) ?? []
+        let defaultId = try? await settings.defaultEndpointId()
+        let usable = all.filter { ep in
+            guard ep.enabled, URL(string: ep.baseUrl) != nil,
+                  let key = try? secrets.get(account: ep.id.uuidString)
+            else { return false }
+            return !key.isEmpty
+        }
+        guard let endpoint = usable.first(where: { $0.id == defaultId }) ?? usable.first,
               let apiKey = try? secrets.get(account: endpoint.id.uuidString),
-              !apiKey.isEmpty,
-              URL(string: endpoint.baseUrl) != nil
+              !apiKey.isEmpty
         else { return nil }
         let caps = Capabilities(
             vision: endpoint.capabilities?.vision ?? false,

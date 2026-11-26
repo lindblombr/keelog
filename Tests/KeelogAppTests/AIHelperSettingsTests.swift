@@ -289,6 +289,39 @@ private struct FailingClient: ProviderClient {
     func probe() async throws -> Capabilities { Capabilities() }
 }
 
+// MARK: - Job-time resolution (user bug 2026-11-26)
+
+@Suite("Job-time helper resolution (hosted)")
+struct ResolveHelperTests {
+    @MainActor
+    @Test("an enabled preset without a code must not shadow the endpoint that has one")
+    func presetWithoutCodeDoesNotShadow() async throws {
+        let db = try SQLDB.openMemory()
+        try await db.migrate()
+        let secrets = InMemorySecretStore()
+        let service = ProviderSettingsService(db: db, secrets: secrets)
+        // Untouched OpenAI preset: enabled, first in list order, NO code.
+        _ = try await service.install(preset: ProviderPresets.openAI)
+        // The endpoint the owner actually configured (installed second).
+        let custom = try await service.install(preset: ProviderPresets.anthropic)
+        try await secrets.set("sk-ant-has-code", account: custom.id.uuidString)
+        try await service.setDefaultEndpointId(custom.id)
+
+        let resolved = await AppContainer.resolveHelper(settings: service, secrets: secrets)
+        #expect(resolved?.endpoint.id == custom.id)
+
+        // And even with no explicit default, the endpoint holding a code wins.
+        try await service.setDefaultEndpointId(nil)
+        let again = await AppContainer.resolveHelper(settings: service, secrets: secrets)
+        #expect(again?.endpoint.id == custom.id)
+
+        // No endpoint has a code at all -> nil (honest "no helper" path).
+        try await secrets.delete(account: custom.id.uuidString)
+        let none = await AppContainer.resolveHelper(settings: service, secrets: secrets)
+        #expect(none == nil)
+    }
+}
+
 private actor FailingStorage {
     // Single writer (the scripted client) + read after the awaited test
     // call — safe in practice; the annotation just tells Swift 6.
