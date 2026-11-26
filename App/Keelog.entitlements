@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- ADR-006: App Sandbox on, container storage. -->
+	<key>com.apple.security.app-sandbox</key>
+	<true/>
+	<!-- Drag/drop input arrives via the drag pasteboard grant; .fileImporter
+	     uses the user-selected read-only grant. Read-only is enough: files are
+	     copied into the container store. No network-server entitlement;
+	     outgoing provider calls only. -->
+	<key>com.apple.security.files.user-selected.read-only</key>
+	<true/>
+	<key>com.apple.security.network.client</key>
+	<true/>
+	<!-- Debug-scaffold only: lets XCUITest/automation attach. Drop before
+	     notarized release (WI-014 polish pass). -->
+	<key>com.apple.security.get-task-allow</key>
+	<true/>
+</dict>
+</plist>

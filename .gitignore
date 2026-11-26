@@ -1,0 +1,13 @@
+# macOS
+.DS_Store
+
+# Xcode/XcodeGen generated — regenerate with `make generate` (ADR-005)
+*.xcodeproj/
+xcuserdata/
+DerivedData/
+build/
+
+# Swift Package Manager
+.swiftpm/
+.build/
+Package.resolved

@@ -6,6 +6,21 @@ app learn your vessel's maintenance schedule; see what's upcoming, due now, or o
 
 **Working codename is "Keelog". Renaming is a find/replace away — say the word.**
 
+## Build (WI-001 scaffold)
+
+Requires XcodeGen (`brew install xcodegen`) and the project's Xcode toolchain.
+
+```sh
+make generate   # xcodegen generate -> Keelog.xcodeproj (generated, gitignored; ADR-005)
+make build      # xcodebuild Debug build of the Keelog scheme (app + KeelogEval CLI)
+make test       # xcodebuild test: KeelogTests + KeelogUITests (platform=macOS)
+swift test --package-path Packages/KeelogDomain   # package-level tests, same for the other 4
+make probe      # sandbox container write/read probe (WI-001 acceptance)
+```
+
+Zero third-party dependencies is CI-enforced: `Scripts/audit-deps.sh`
+(see [docs/dependency-audit.md](docs/dependency-audit.md)), wired into `KeelogTests`.
+
 ## Documents
 
 | Doc | Purpose |

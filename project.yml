@@ -1,0 +1,102 @@
+# Keelog — XcodeGen spec (ADR-005). Regenerate with `make generate`.
+# Hard rules (docs/03-work-items/CONTEXT.md): zero remote packages — local
+# `path:` packages only; Scripts/audit-deps.sh + KeelogTests enforce this.
+name: Keelog
+options:
+  bundleIdPrefix: com.keelog
+  deploymentTarget:
+    macOS: "14.0" # ADR-003 macOS 14 baseline
+  createIntermediateGroups: true
+  minimumXcodeGenVersion: "2.42.0"
+
+settings:
+  base:
+    MACOSX_DEPLOYMENT_TARGET: "14.0"
+    SWIFT_VERSION: "6.0" # Swift 6 language mode (CONTEXT rule 1)
+    CODE_SIGN_STYLE: Manual
+    CODE_SIGN_IDENTITY: "-" # ad-hoc local signing; notarization later
+    SWIFT_ENABLE_EXPLICIT_MODULES: YES
+    ENABLE_HARDENED_RUNTIME: NO # ship-time concern; sandbox still exercised in Debug
+
+packages:
+  KeelogDomain:
+    path: Packages/KeelogDomain
+  KeelogPersistence:
+    path: Packages/KeelogPersistence
+  KeelogAI:
+    path: Packages/KeelogAI
+  KeelogKeychain:
+    path: Packages/KeelogKeychain
+  KeelogPipelines:
+    path: Packages/KeelogPipelines
+
+targets:
+  Keelog:
+    type: application
+    platform: macOS
+    sources:
+      - App
+    dependencies:
+      - package: KeelogDomain
+      - package: KeelogPersistence
+      - package: KeelogAI
+      - package: KeelogKeychain
+      - package: KeelogPipelines
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.keelog.app
+        PRODUCT_NAME: Keelog
+        INFOPLIST_FILE: App/Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+        CODE_SIGN_ENTITLEMENTS: App/Keelog.entitlements
+    scheme:
+      testTargets:
+        - KeelogTests
+        - KeelogUITests
+      gatherCoverageData: false
+
+  KeelogTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources:
+      - Tests/KeelogTests
+    dependencies:
+      - package: KeelogDomain
+      - package: KeelogPersistence
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.keelog.app.tests
+        GENERATE_INFOPLIST_FILE: YES
+
+  KeelogUITests:
+    type: bundle.ui-testing
+    platform: macOS
+    sources:
+      - Tests/KeelogUITests
+    settings:
+      base:
+        TEST_TARGET_NAME: Keelog # associate the sandboxed app under test (XcodeGen 2.49 has no TestTarget key)
+        PRODUCT_BUNDLE_IDENTIFIER: com.keelog.app.uitests
+        GENERATE_INFOPLIST_FILE: YES
+
+  KeelogEval:
+    type: tool
+    platform: macOS
+    sources:
+      - Eval/Suite
+    dependencies:
+      - package: KeelogDomain
+      - package: KeelogPersistence
+      - package: KeelogAI
+      - package: KeelogKeychain
+      - package: KeelogPipelines
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.keelog.eval
+        GENERATE_INFOPLIST_FILE: NO
+
+schemes:
+  KeelogEval:
+    build:
+      targets:
+        KeelogEval: all
