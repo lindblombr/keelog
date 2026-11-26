@@ -50,6 +50,8 @@ final class AppContainer {
     let settingsVM: SettingsViewModel
     let historyVM: HistoryViewModel
     let hoursVM: HoursViewModel
+    /// WI-013: the Maintenance Status board (scheduler-backed).
+    let statusVM: StatusViewModel
     let manualsVM: ManualsViewModel
     let maintenanceReviewVM: MaintenanceReviewModel
     let costGuard: CostGuardPromptCenter
@@ -290,6 +292,11 @@ final class AppContainer {
         self.hoursVM = HoursViewModel(
             hours: hours, systems: systems, vessels: vessels, settings: settings,
             documents: documents
+        )
+        self.statusVM = StatusViewModel(
+            maintenance: maintenance, workItems: workItems, hours: hours,
+            matches: matches, systems: systems, vessels: vessels,
+            documents: documents, documentStore: documentStore, settings: settings
         )
         self.manualsVM = ManualsViewModel(
             documents: documents, vessels: vessels, settings: settings,

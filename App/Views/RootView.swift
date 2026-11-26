@@ -109,7 +109,7 @@ struct RootView: View {
         case .review: ReviewPaneView()
         case .history: HistoryView()
         case .hours: HoursView()
-        case .status: StatusPlaceholderView()
+        case .status: StatusView()
         case .manuals: ManualsView()
         case .jobs: JobsView()
         case .settings: SettingsView()

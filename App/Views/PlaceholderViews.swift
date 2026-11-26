@@ -83,17 +83,6 @@ struct HomeHoursStrip: View {
     }
 }
 
-struct StatusPlaceholderView: View {
-    var body: some View {
-        PlaceholderPane(
-            symbol: "calendar.badge.exclamationmark",
-            title: "Maintenance status",
-            note: "Overdue, due now, and coming up — computed from your logged work and hour readings.",
-            identifier: "placeholder-status"
-        )
-    }
-}
-
 private struct PlaceholderPane: View {
     let symbol: String
     let title: String
