@@ -48,7 +48,14 @@ struct HomeHoursStrip: View {
                     Text("Latest meter readings")
                         .font(.callout.weight(.semibold))
                         .foregroundStyle(.secondary)
-                    HStack(alignment: .top, spacing: 10) {
+                    // Adaptive grid: seven engines must read as well as two
+                    // (§18). Cards wrap onto new rows instead of squeezing
+                    // every card into width/N ribbons.
+                    LazyVGrid(
+                        columns: [GridItem(.adaptive(minimum: 128, maximum: 260), spacing: 10)],
+                        alignment: .leading,
+                        spacing: 10
+                    ) {
                         ForEach(hoursVM.latestPerSystem) { latest in
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(latest.system.name)
