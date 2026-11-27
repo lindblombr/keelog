@@ -76,7 +76,10 @@ struct HomeHoursStrip: View {
                                 }
                             }
                             .padding(10)
-                            .frame(maxWidth: .infinity, alignment: .leading)
+                            // Uniform cards: every cell the same width (grid)
+                            // and the same height (fixed minHeight covers the
+                            // three-line layout so no-card cells match).
+                            .frame(maxWidth: .infinity, minHeight: 86, alignment: .topLeading)
                             .background(.quaternary.opacity(0.35), in: RoundedRectangle(cornerRadius: 8))
                             .accessibilityIdentifier("home-latest-\(latest.id.uuidString)")
                         }
