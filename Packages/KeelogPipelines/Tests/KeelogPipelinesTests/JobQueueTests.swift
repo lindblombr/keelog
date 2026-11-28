@@ -316,3 +316,38 @@ func resumedRunUnsealsProgressSink() async throws {
     #expect(row.detail == "resumed-5")      // written by the SECOND run
     #expect(await recorder.startCount == 2)
 }
+
+@Test("deleteIfTerminal: refuses live rows; cancel-then-delete removes only after the handler lands")
+func deleteIfTerminalGuards() async throws {
+    let h = try await makeIntakeHarness()
+    let recorder = RunRecorder()
+    let doc = try await seedDoc(h)
+    await h.queue.register(kind: .invoiceExtract) { _, ctx in
+        await recorder.noteStart()
+        while !(await ctx.isCancelled) && !Task.isCancelled {
+            try? await Task.sleep(nanoseconds: 3_000_000)
+        }
+        try await ctx.checkCancelled()  // boundary check ⇒ CancellationError
+    }
+    let job = try await h.queue.enqueue(
+        kind: .invoiceExtract,
+        payload: InvoiceExtractPayload(documentId: doc.id).encoded(),
+        documentId: doc.id
+    )
+    // Running: the door refuses outright — nothing is ripped mid-run.
+    #expect(!(try await h.queue.deleteIfTerminal(jobID: job.id)))
+    #expect(try await h.jobs.fetch(id: job.id) != nil)
+
+    // Queued-but-unhandled rows are equally refused (non-terminal).
+    let idle = try await h.queue.enqueue(kind: .scheduleLookup, payload: "{}")
+    #expect(!(try await h.queue.deleteIfTerminal(jobID: idle.id)))
+
+    // The panel's cancel-then-delete path: cancel, let it LAND, then the
+    // row goes; a second attempt honestly says nothing was there.
+    try await h.queue.cancel(jobID: job.id)
+    try await h.queue.waitForIdle(timeout: 10)
+    #expect((try await h.jobs.fetch(id: job.id))?.state == .cancelled)
+    #expect(try await h.queue.deleteIfTerminal(jobID: job.id))
+    #expect(try await h.jobs.fetch(id: job.id) == nil)
+    #expect(!(try await h.queue.deleteIfTerminal(jobID: job.id)))
+}

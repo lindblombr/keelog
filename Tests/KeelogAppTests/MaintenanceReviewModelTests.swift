@@ -263,4 +263,42 @@ struct MaintenanceReviewModelTests {
         #expect(vm.sourceFileName(for: draft) == "sea_ray_manual.pdf")
         #expect(vm.systemName(for: draft.systemId) == "Engine")
     }
+
+    // MARK: - Per-manual filter (usability wave)
+
+    @Test("manual row's filter narrows every bucket and the banner names the manual")
+    func documentFilter() async throws {
+        let fixture = try await seededFixture()
+        let manual = try await seedManualDocument(fixture, filename: "owner_manual.pdf")
+        let other = try await seedManualDocument(fixture, filename: "other_manual.pdf", pages: 40)
+        try await seedMaintenance(fixture, title: "Engine oil", basis: .manual, documentID: manual.id)
+        try await seedMaintenance(fixture, title: "Impeller", basis: .manual, months: 24, documentID: manual.id)
+        try await seedMaintenance(fixture, title: "Elsewhere draft", basis: .manual, documentID: other.id)
+        try await seedMaintenance(
+            fixture, title: "Old accepted", basis: .manual, state: .confirmed, documentID: manual.id
+        )
+        let vm = fixture.makeReviewVM()
+        await vm.load()
+        #expect(vm.pendingCount == 3)
+        #expect(vm.filterBanner == nil)
+
+        vm.documentFilter = manual.id
+        #expect(vm.pendingCount == 2)
+        #expect(vm.manualDrafts.count == 2)
+        #expect(vm.acceptedRows.count == 1)   // this manual's accepted row
+        let banner = try #require(vm.filterBanner)
+        #expect(banner.contains("owner_manual.pdf"))
+        #expect(banner.contains("2 waiting"))
+
+        // Accepting under the filter still works on the filtered row.
+        let oil = try #require(vm.manualDrafts.first { $0.title == "Engine oil" })
+        #expect(await vm.accept(oil))
+        #expect(vm.pendingCount == 1)
+
+        // Clearing the filter reveals the untouched rest again.
+        vm.clearDocumentFilter()
+        #expect(vm.pendingCount == 2)             // other manual + impeller
+        #expect(vm.acceptedRows.count == 2)
+        #expect(vm.filterBanner == nil)
+    }
 }

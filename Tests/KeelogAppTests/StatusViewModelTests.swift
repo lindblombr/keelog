@@ -230,4 +230,74 @@ struct StatusViewModelTests {
         #expect(b.vm.dueText(for: winter) == "overdue by 21 days")
         #expect(b.vm.basisBadge(for: winter) == "You set this")
     }
+
+    // MARK: - noHourData closes on the spot (usability wave)
+
+    @MainActor
+    @Test(
+        "noHourData: Start from current meter pins the latest CONFIRMED reading and clears the state"
+    )
+    func noHourDataMeterBaseline() async throws {
+        let b = try await Self.makeBoard()
+        _ = try await b.f.maintenance.insert(MaintenanceItem(
+            vesselId: b.f.vessel.id, systemId: b.f.engine.id,
+            title: "Gearbox oil", intervalHours: 100, warnDays: 10,
+            // A baseline DATE but no baseline HOURS — the live noHourData
+            // shape: the anchor exists, the hour count doesn't.
+            baselineDate: fixedHistoryDate("2026-01-01T00:00:00Z"),
+            basis: .manual, state: .confirmed    // hours trigger, no logged work
+        ))
+        _ = try await b.hours.insert(HourEntry(
+            vesselId: b.f.vessel.id, systemId: b.f.engine.id, hours: 405,
+            recordedOn: fixedHistoryDate("2026-10-01T00:00:00Z"), source: .manual, confirmed: true
+        ))
+        _ = try await b.hours.insert(HourEntry(
+            vesselId: b.f.vessel.id, systemId: b.f.engine.id, hours: 412.5,
+            recordedOn: fixedHistoryDate("2026-11-20T00:00:00Z"), source: .manual, confirmed: true
+        ))
+        // An UNCONFIRMED later reading must never become the baseline.
+        _ = try await b.hours.insert(HourEntry(
+            vesselId: b.f.vessel.id, systemId: b.f.engine.id, hours: 415,
+            recordedOn: fixedHistoryDate("2026-11-25T00:00:00Z"), source: .extracted, confirmed: false
+        ))
+
+        await b.vm.load()
+        let r = try #require(b.row("Gearbox oil"))
+        #expect(r.status.status == .needsInput)
+        #expect(r.status.needsInputReason == "noHourData")
+
+        // The button's proposal = latest CONFIRMED reading as of the clock.
+        let proposal = try #require(await b.vm.meterBaselineProposal(row: r))
+        #expect(proposal.hours == 412.5)
+
+        await b.vm.setMeterBaseline(row: r)
+        let after = try #require(b.row("Gearbox oil"))
+        #expect(after.item.baselineHours == 412.5)
+        #expect(after.status.status != .needsInput)
+        // 412.5 + 100 due, nothing newer confirmed → 100 h left.
+        #expect(after.status.remainingHours == 100)
+        #expect(!b.vm.sectioned().map(\.0).contains(.needsInput))
+    }
+
+    @MainActor
+    @Test("noHourData with no system: honest note, routes to Hours instead (no baseline written)")
+    func noHourDataWithoutReading() async throws {
+        let b = try await Self.makeBoard()
+        _ = try await b.f.maintenance.insert(MaintenanceItem(
+            vesselId: b.f.vessel.id, systemId: b.f.genset.id,
+            title: "Genset zinc", intervalHours: 50,
+            baselineDate: fixedHistoryDate("2026-01-01T00:00:00Z"),
+            basis: .manual, state: .confirmed
+        ))
+        await b.vm.load()
+        let r = try #require(b.row("Genset zinc"))
+        #expect(r.status.needsInputReason == "noHourData")
+        #expect(await b.vm.meterBaselineProposal(row: r) == nil)
+
+        await b.vm.setMeterBaseline(row: r)
+        #expect(b.vm.actionNote == UserCopy.statusMeterBaselineNoReading)
+        // Nothing was written; the state stands until a reading exists.
+        #expect(b.row("Genset zinc")?.item.baselineHours == nil)
+        #expect(b.row("Genset zinc")?.status.needsInputReason == "noHourData")
+    }
 }

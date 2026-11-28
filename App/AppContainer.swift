@@ -161,14 +161,17 @@ final class AppContainer {
         /// for the call log under the given `purpose` — so each call kind
         /// gets its own honest label on the trust screen.
         let planProvider: @Sendable (CallRecordingClient.Purpose) async
-            -> (client: any ProviderClient, capabilities: Capabilities, visionModel: String?)? = { purpose in
+            -> (
+                client: any ProviderClient, capabilities: Capabilities,
+                visionModel: String?, helperName: String?
+            )? = { purpose in
             if let stubFile, let stub = try? StubProvider(fixtureFile: stubFile) {
                 return (
                     CallRecordingClient(
                         inner: stub, purpose: purpose, helperLabel: "Demo replay",
                         defaultModelName: nil, log: callLog
                     ),
-                    Capabilities(), nil
+                    Capabilities(), nil, "Demo replay"
                 )
             }
             guard let resolved = await AppContainer.resolveHelper(
@@ -180,7 +183,8 @@ final class AppContainer {
                     helperLabel: resolved.endpoint.label,
                     defaultModelName: resolved.endpoint.defaultModel, log: callLog
                 ),
-                resolved.capabilities, resolved.endpoint.visionModel
+                resolved.capabilities, resolved.endpoint.visionModel,
+                resolved.endpoint.label
             )
         }
         let extractor = InvoiceExtractionPipeline(
@@ -191,7 +195,10 @@ final class AppContainer {
             ),
             provider: {
                 guard let plan = await planProvider(.invoice) else { return nil }
-                return .init(client: plan.client, capabilities: plan.capabilities, visionModel: plan.visionModel)
+                return .init(
+                    client: plan.client, capabilities: plan.capabilities,
+                    visionModel: plan.visionModel, helperName: plan.helperName
+                )
             },
             costGuard: CostGuardPromptCenter.guardPolicy(center: costGuard)
         )
@@ -202,7 +209,10 @@ final class AppContainer {
         // enqueues (ManualsViewModel) and renders progress (JobsView).
         let manualProvider: @Sendable () async -> ManualLearningPipeline.ProviderPlan? = {
             guard let plan = await planProvider(.manual) else { return nil }
-            return .init(client: plan.client, capabilities: plan.capabilities, visionModel: plan.visionModel)
+            return .init(
+                client: plan.client, capabilities: plan.capabilities,
+                visionModel: plan.visionModel, helperName: plan.helperName
+            )
         }
         let learner = ManualLearningPipeline(
             deps: .init(
@@ -221,7 +231,7 @@ final class AppContainer {
             ),
             provider: {
                 guard let plan = await planProvider(.lookup) else { return nil }
-                return .init(client: plan.client, capabilities: plan.capabilities)
+                return .init(client: plan.client, capabilities: plan.capabilities, helperName: plan.helperName)
             }
         )
         await jobQueue.register(kind: .scheduleLookup, handler: ScheduleLookup.jobHandler(lookup))
@@ -237,7 +247,7 @@ final class AppContainer {
             parts: parts,
             provider: {
                 guard let plan = await planProvider(.partOffers) else { return nil }
-                return .init(client: plan.client, capabilities: plan.capabilities)
+                return .init(client: plan.client, capabilities: plan.capabilities, helperName: plan.helperName)
             },
             webLookup: NativeWebLookup()
         )
@@ -245,7 +255,7 @@ final class AppContainer {
             deps: .init(parts: parts, vessels: vessels),
             provider: {
                 guard let plan = await planProvider(.partEnrich) else { return nil }
-                return .init(client: plan.client, capabilities: plan.capabilities)
+                return .init(client: plan.client, capabilities: plan.capabilities, helperName: plan.helperName)
             },
             webLookup: NativeWebLookup()
         )
@@ -458,7 +468,8 @@ final class AppContainer {
             // Variant scoping: the coverage check reuses the exact seam
             // the manualLearn handler resolves its helper through (same
             // plan builder, same call log + backoff surface).
-            scopeHelper: manualProvider
+            scopeHelper: manualProvider,
+            maintenance: maintenance
         )
         self.maintenanceReviewVM = MaintenanceReviewModel(
             maintenance: maintenance, systems: systems, vessels: vessels,

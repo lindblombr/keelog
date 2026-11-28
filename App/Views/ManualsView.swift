@@ -96,6 +96,7 @@ private struct ManualRow: View {
     let document: VesselDocument
     let vm: ManualsViewModel
     let startLearn: (_ relearn: Bool) -> Void
+    @Environment(AppContainer.self) private var container
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -143,6 +144,18 @@ private struct ManualRow: View {
                 Button("Re-learn") { startLearn(true) }
                     .disabled(vm.activeLearnJob(for: document) != nil)
                     .accessibilityIdentifier("manual-relearn-\(document.id.uuidString)")
+                // Standing rule (user): an actionable state — here the
+                // orange "Drafts waiting for you" the manual produced —
+                // carries the button INTO the queue that clears it,
+                // filtered to this manual's drafts.
+                if let waiting = vm.draftsWaiting(for: document), waiting > 0 {
+                    Button(UserCopy.docsManualReviewAction(count: waiting)) {
+                        container.maintenanceReviewVM.documentFilter = document.id
+                        container.shell.reviewOpenMaintenance = true
+                        container.shell.selection = .review
+                    }
+                    .accessibilityIdentifier("manual-review-drafts-\(document.id.uuidString)")
+                }
             }
             .controlSize(.small)
         }

@@ -17,6 +17,8 @@ struct HoursView: View {
 
     @State private var editing: RowSelection?
     @State private var showAddSheet = false
+    /// System handed over by the pending-add request (add sheet seed).
+    @State private var presetSystemID: UUID?
 
     private var vm: HoursViewModel { container.hoursVM }
 
@@ -28,14 +30,31 @@ struct HoursView: View {
             content
         }
         .navigationTitle("Hours")
-        .task { await vm.load() }
-        .sheet(isPresented: $showAddSheet) {
-            AddHourSheet(container: container, editing: nil)
+        .task {
+            await vm.load()
+            consumePendingAdd()
+        }
+        .onChange(of: vm.pendingAddSystemID) { _, requested in
+            if requested != nil { consumePendingAdd() }
+        }
+        .sheet(isPresented: $showAddSheet, onDismiss: { presetSystemID = nil }) {
+            AddHourSheet(container: container, editing: nil, presetSystemID: presetSystemID)
         }
         .sheet(item: $editing) { selection in
             AddHourSheet(container: container, editing: selection.id)
         }
         .accessibilityIdentifier("hours-view")
+    }
+
+    /// Consume the "Add meter reading…" hand-over from the Status board:
+    /// filter the table to that system and open the add sheet with it
+    /// chosen — the route the noHourData row points at.
+    private func consumePendingAdd() {
+        guard let id = vm.pendingAddSystemID else { return }
+        vm.pendingAddSystemID = nil
+        vm.systemFilter = [id]
+        presetSystemID = id
+        showAddSheet = true
     }
 
     // MARK: - Controls

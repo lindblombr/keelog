@@ -268,10 +268,14 @@ public struct PartResearch: Sendable {
     public struct Plan: Sendable {
         public var client: any ProviderClient
         public var capabilities: Capabilities
+        /// Usability wave: the plain endpoint name the owner gave their
+        /// helper (non-secret config, §10) — used on failure trails.
+        public var helperName: String?
 
-        public init(client: any ProviderClient, capabilities: Capabilities) {
+        public init(client: any ProviderClient, capabilities: Capabilities, helperName: String? = nil) {
             self.client = client
             self.capabilities = capabilities
+            self.helperName = helperName
         }
     }
 
@@ -520,10 +524,14 @@ public struct PartEnrichPipeline: Sendable {
     public struct ProviderPlan: Sendable {
         public var client: any ProviderClient
         public var capabilities: Capabilities
+        /// Usability wave: the plain endpoint name the owner gave their
+        /// helper (non-secret config, §10) — used on failure trails.
+        public var helperName: String?
 
-        public init(client: any ProviderClient, capabilities: Capabilities) {
+        public init(client: any ProviderClient, capabilities: Capabilities, helperName: String? = nil) {
             self.client = client
             self.capabilities = capabilities
+            self.helperName = helperName
         }
     }
 
@@ -641,7 +649,12 @@ public struct PartEnrichPipeline: Sendable {
             Self.log.warning(
                 "partEnrich failed for part \(part.id.uuidString, privacy: .public)"
             )
-            throw JobQueue.JobFailure(message: message, rawPayload: raw)
+            throw JobQueue.JobFailure(
+                message: message, rawPayload: raw,
+                helperCall: InvoiceExtractionPipeline.helperCall(
+                    "part description draft", helper: plan.helperName
+                )
+            )
         }
         let notes = envelope.notes.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !notes.isEmpty else {

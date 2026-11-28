@@ -11,6 +11,18 @@ struct AddHourSheet: View {
     /// nil = add a new reading; otherwise the `hour_entries` row being
     /// edited (resolved fresh from the VM by id, like History's sheet).
     let editing: UUID?
+    /// Usability wave: a noHourData row's "Add meter reading…" arrives
+    /// with the item's system already picked (add-mode only).
+    var presetSystemID: UUID? = nil
+
+    init(container: AppContainer, editing: UUID?, presetSystemID: UUID? = nil) {
+        self.container = container
+        self.editing = editing
+        self.presetSystemID = presetSystemID
+        var seeded = HourDraft()
+        if editing == nil { seeded.systemID = presetSystemID }
+        _draft = State(initialValue: seeded)
+    }
 
     @Environment(\.dismiss) private var dismiss
     @State private var draft = HourDraft()

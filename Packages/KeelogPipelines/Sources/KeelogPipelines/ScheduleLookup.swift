@@ -59,10 +59,14 @@ public struct ScheduleLookupPipeline: Sendable {
     public struct ProviderPlan: Sendable {
         public var client: any ProviderClient
         public var capabilities: Capabilities
+        /// Usability wave: the plain endpoint name the owner gave their
+        /// helper (non-secret config, §10) — used on failure trails.
+        public var helperName: String?
 
-        public init(client: any ProviderClient, capabilities: Capabilities) {
+        public init(client: any ProviderClient, capabilities: Capabilities, helperName: String? = nil) {
             self.client = client
             self.capabilities = capabilities
+            self.helperName = helperName
         }
     }
 

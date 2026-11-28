@@ -736,6 +736,95 @@ enum UserCopy {
         "The helper was busy. Keelog is waiting \(seconds) seconds before trying again."
     }
 
+    // MARK: - Deleting a job row (usability wave)
+
+    static let jobDeleteAction = "Delete"
+    static let jobDeleteContextMenu = "Delete job row"
+    static let jobCancelThenDeleteAction = "Cancel then delete"
+    static let jobDeleteConfirmButton = "Delete job row"
+    static let jobStopAndDeleteConfirmButton = "Stop it, then delete"
+    static let jobDeleteKeepButton = "Keep it"
+
+    static func jobDeleteDialogTitle(kind: String, state: String) -> String {
+        "Delete “\(kind) — \(state)”?"
+    }
+
+    static func jobDeleteDialogBody(kind: String, state: String) -> String {
+        "This clears the “\(kind) — \(state)” row from the list. Anything it already "
+            + "saved — drafted work, hours readings, findings — stays exactly where "
+            + "it is, and your helper-call history stays too. Only the job row goes."
+    }
+
+    static func jobDeleteLiveDialogBody(kind: String, state: String) -> String {
+        "Keelog stops the “\(kind) — \(state)” job first and removes the row only "
+            + "once it has settled — never mid-run. Anything it already saved stays "
+            + "exactly where it is, and your helper-call history stays too."
+    }
+
+    static let jobRowDeleted =
+        "Removed that job from the list — what it already saved stays in place."
+    static let jobRowCancelledAndDeleted =
+        "Stopped it and removed the row — what it already saved stays in place."
+    static let jobRowStillSettling =
+        "It's still finishing what it started, so nothing was deleted. "
+            + "Try “Cancel then delete” again in a moment."
+    static let jobRowNotDeletable =
+        "Nothing was deleted — the job was still working, or had already left the list."
+
+    // MARK: - Reaching a manual's drafts (usability wave)
+
+    static func docsManualReviewAction(count: Int) -> String {
+        count == 1 ? "Review 1 draft →" : "Review \(count) drafts →"
+    }
+
+    /// Banner over the review queue while it's filtered to one manual's
+    /// drafts (opened from the manual row's action).
+    static func reviewFilterBanner(manual: String, count: Int) -> String {
+        "Showing only the drafts from “\(manual)” — \(count == 1 ? "1 waiting" : "\(count) waiting")."
+    }
+
+    static let reviewFilterUnknownManual =
+        "Showing only the drafts from one manual — it isn't in the list any more."
+    static let reviewClearFilter = "Show everything again"
+
+    // MARK: - Deleting a schedule item (usability wave)
+
+    static let statusScheduleDeleteAction = "Delete schedule item"
+
+    static func statusScheduleDeleteTitle(name: String) -> String {
+        "Delete “\(name)” from the schedule?"
+    }
+    static let statusScheduleDeletedNotice =
+        "Removed from the schedule — nothing you already logged was touched."
+    static func statusScheduleDeleteFailed(message: String) -> String {
+        "Couldn't remove it: \(message)"
+    }
+
+    /// TRUE about what happens to history: the plan goes, the logs and
+    /// the hours stay exactly where they are.
+    static func statusScheduleDeleteBody(name: String) -> String {
+        "The schedule stops planning “\(name)”. Every log of this work you've "
+            + "already written stays untouched in History, and the hours you "
+            + "recorded stay too. Only the plan goes — to put it back, add the "
+            + "item again from the manual or Work & History."
+    }
+
+    // MARK: - Closing the "not scheduled" states (usability wave)
+
+    static func statusMeterBaselineAction(hours: String) -> String {
+        "Start from current meter (\(hours) h)"
+    }
+
+    static func statusMeterBaselineDone(system: String, hours: String) -> String {
+        "Baseline set from the latest meter reading for \(system) (\(hours) h) — "
+            + "the schedule is working out where it lands now."
+    }
+
+    static let statusMeterBaselineNoReading =
+        "That reading isn't there any more — add one under Hours to get started."
+    static let statusMeterAddAction = "Add meter reading…"
+    static let statusLogThisWorkAction = "Log this work →"
+
     // MARK: - Activity Log (troubleshooting tape window)
 
     static let activityLogWindowTitle = "Activity Log"

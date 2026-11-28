@@ -53,6 +53,10 @@ final class HoursViewModel {
     // MARK: - Controls
 
     var systemFilter: Set<UUID> = []
+    /// Usability wave one-shot: another surface (a noHourData status
+    /// row's "Add meter reading…") asks Hours to filter to this system
+    /// and open the add sheet with it chosen. HoursView consumes it.
+    var pendingAddSystemID: UUID?
     var searchText = ""
     var sortColumn: HourSortColumn = .date
     var sortAscending = false

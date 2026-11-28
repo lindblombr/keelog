@@ -44,11 +44,19 @@ public struct InvoiceExtractionPipeline: Sendable {
         public var client: any ProviderClient
         public var capabilities: Capabilities
         public var visionModel: String?
+        /// Usability wave: the plain endpoint name the owner gave their
+        /// helper (non-secret config, §10). Failure trails use it so a
+        /// failed job names WHICH helper call went wrong.
+        public var helperName: String?
 
-        public init(client: any ProviderClient, capabilities: Capabilities, visionModel: String? = nil) {
+        public init(
+            client: any ProviderClient, capabilities: Capabilities,
+            visionModel: String? = nil, helperName: String? = nil
+        ) {
             self.client = client
             self.capabilities = capabilities
             self.visionModel = visionModel
+            self.helperName = helperName
         }
     }
 
@@ -200,7 +208,10 @@ public struct InvoiceExtractionPipeline: Sendable {
             headerEnvelope = try await StructuredOutput.run(
                 headerRequest, via: client, as: HeaderEnvelope.self)
         } catch {
-            try await fail(documentID, Self.userCopy(for: error), raw: Self.rawText(of: error))
+            try await fail(
+                documentID, Self.userCopy(for: error), raw: Self.rawText(of: error),
+                during: Self.helperCall("invoice header check", helper: plan.helperName)
+            )
         }
         try await context.checkCancelled()
 
@@ -258,7 +269,10 @@ public struct InvoiceExtractionPipeline: Sendable {
             linesEnvelope = try await StructuredOutput.run(
                 linesRequest, via: client, as: LinesEnvelope.self, itemsKey: "lines")
         } catch {
-            try await fail(documentID, Self.userCopy(for: error), raw: Self.rawText(of: error))
+            try await fail(
+                documentID, Self.userCopy(for: error), raw: Self.rawText(of: error),
+                during: Self.helperCall("invoice line items and meter readings", helper: plan.helperName)
+            )
         }
         try await context.checkCancelled()
         await context.progress(done: 4, of: stops, detail: ExtractionCopy.loggingDrafts)
@@ -512,10 +526,21 @@ public struct InvoiceExtractionPipeline: Sendable {
     }
 
     /// Sets the visible document failure, then throws so the JobQueue
-    /// records the error row (§12 raw persistence included).
-    private func fail(_ documentID: UUID, _ message: String, raw: String?) async throws -> Never {
+    /// records the error row (§12 raw persistence included). `during`
+    /// names the helper call the failure came out of (jobs-lane tape;
+    /// nil = not a helper-call failure).
+    private func fail(
+        _ documentID: UUID, _ message: String, raw: String?,
+        during: String? = nil
+    ) async throws -> Never {
         _ = try? await deps.documents.setStatus(id: documentID, status: .failed)
-        throw JobQueue.JobFailure(message: message, rawPayload: raw)
+        throw JobQueue.JobFailure(message: message, rawPayload: raw, helperCall: during)
+    }
+
+    /// Plain-language "which call" label for the failure trail
+    /// (usability wave): "invoice line items … via Big Mac".
+    static func helperCall(_ what: String, helper: String?) -> String {
+        helper.map { "\(what) via \($0)" } ?? what
     }
 
     static func userCopy(for error: Error) -> String {

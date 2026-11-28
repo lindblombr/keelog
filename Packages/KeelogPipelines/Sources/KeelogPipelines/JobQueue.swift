@@ -40,10 +40,16 @@ public actor JobQueue {
         /// Raw model payload to persist to `documents.raw_extraction`
         /// (nil = nothing extra to keep beyond the job's own payload).
         public let rawPayload: String?
+        /// Usability wave: which helper call (if any) the failure came
+        /// out of — e.g. "reading the line items via Big Mac". The queue
+        /// puts it on the jobs-lane tape line so a failed job names the
+        /// call that sank it; nil = the failure wasn't a helper call.
+        public let helperCall: String?
 
-        public init(message: String, rawPayload: String? = nil) {
+        public init(message: String, rawPayload: String? = nil, helperCall: String? = nil) {
             self.message = message
             self.rawPayload = rawPayload
+            self.helperCall = helperCall
         }
     }
 
@@ -231,6 +237,28 @@ public actor JobQueue {
         try await repo.list(includeFinished: includeFinished)
     }
 
+    /// Delete ONE terminal job row (Jobs panel trash button). The door is
+    /// deliberately narrow: a row still in flight — running now, past its
+    /// handler but not yet terminal in the DB, or simply non-terminal —
+    /// is refused here (false), so no caller can rip a live job out from
+    /// under its handler. Cancel first (``cancel(jobID:)``), let it
+    /// settle, then delete. This deletes the job row ONLY: the durable
+    /// call log (`provider_call_log`) and every history row the job
+    /// already wrote stay exactly where they are.
+    @discardableResult
+    public func deleteIfTerminal(jobID: UUID) async throws -> Bool {
+        guard running[jobID] == nil, !finishing.contains(jobID) else { return false }
+        guard let job = try await repo.fetch(id: jobID), job.isTerminal else { return false }
+        let removed = try await repo.delete(id: jobID)
+        if removed {
+            await tape(
+                "Deleted job row — \(Self.kindTitle(job.kind)) (\(Self.stateTitle(job.state))) "
+                    + "— what it already saved stays"
+            )
+        }
+        return removed
+    }
+
     public func fetch(jobID: UUID) async throws -> JobRecord? {
         try await repo.fetch(id: jobID)
     }
@@ -333,14 +361,19 @@ public actor JobQueue {
             } catch let failure as JobFailure {
                 await self.finish(
                     jobID: job.id, box: box,
-                    result: .failed(message: failure.message, rawPayload: failure.rawPayload)
+                    result: .failed(
+                        message: failure.message, rawPayload: failure.rawPayload,
+                        helperCall: failure.helperCall
+                    )
                 )
             } catch is CancellationError {
                 await self.finish(jobID: job.id, box: box, result: .threwCancellation)
             } catch {
                 await self.finish(
                     jobID: job.id, box: box,
-                    result: .failed(message: Self.describe(error), rawPayload: nil)
+                    result: .failed(
+                        message: Self.describe(error), rawPayload: nil, helperCall: nil
+                    )
                 )
             }
         }
@@ -353,7 +386,7 @@ public actor JobQueue {
         case returned
         case returnedCancelled  // handler saw ctx.isCancelled and returned voluntarily
         case threwCancellation  // Swift CancellationError (task.cancel path)
-        case failed(message: String, rawPayload: String?)
+        case failed(message: String, rawPayload: String?, helperCall: String?)
     }
 
     private func finish(jobID: UUID, box: ControlBox, result: FinishResult) async {
@@ -377,6 +410,9 @@ public actor JobQueue {
         /// Tape evidence line for a failed run (appended after the
         /// terminal write — see the note at the bottom of this method).
         var trailMessage: String?
+        /// Usability wave: which helper call the failure came out of
+        /// (nil = not a helper-call failure). Appended to the trail line.
+        var helperCallNote: String?
         switch result {
         case .returned:
             finalState = cancelledRequested || cooperativeCancel ? .cancelled : (pauseRequested ? .paused : .done)
@@ -384,7 +420,7 @@ public actor JobQueue {
             finalState = pauseRequested ? .paused : .cancelled
         case .threwCancellation:
             finalState = pauseRequested ? .paused : .cancelled
-        case let .failed(message, raw):
+        case let .failed(message, raw, helperCall):
             if cancelledRequested || cooperativeCancel {
                 finalState = .cancelled
             } else if pauseRequested {
@@ -393,6 +429,11 @@ public actor JobQueue {
                 finalState = .failed
                 errorText = Self.redact(message)
                 rawPayload = raw
+                // Usability wave: the failure trail names the helper call
+                // that sank the job (plain label from the pipeline; the
+                // endpoint + call metadata ride on the adjacent helper-
+                // lane tape lines).
+                helperCallNote = helperCall
             }
         }
 
@@ -407,6 +448,12 @@ public actor JobQueue {
             trailMessage =
                 "job failed id=\(jobID.uuidString) error=\(Self.redact(errorText ?? "")) "
                     + "rawBytes=\(raw.utf8.count) rawHead=\(Self.redact(head))"
+            if let helperCallNote {
+                trailMessage? += " — failed during helper call: \(Self.redact(helperCallNote))"
+                Self.log.error(
+                    "job failed during helper call id=\(jobID.uuidString, privacy: .public) call=\(Self.redact(helperCallNote), privacy: .public)"
+                )
+            }
             if let rawPayload {
                 await persistRawPayloadReference(jobID: jobID, raw: rawPayload)
             }

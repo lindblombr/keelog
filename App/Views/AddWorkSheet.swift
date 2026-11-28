@@ -10,6 +10,24 @@ import SwiftUI
 /// it).
 struct AddWorkSheet: View {
     let container: AppContainer
+    /// Usability wave: the Status board's "Log this work →" hands over
+    /// the job's title + system so the sheet opens half-filled; every
+    /// field stays editable and Save behavior is unchanged.
+    var prefill: Prefill? = nil
+
+    struct Prefill {
+        let description: String?
+        let systemID: UUID?
+    }
+
+    init(container: AppContainer, prefill: Prefill? = nil) {
+        self.container = container
+        self.prefill = prefill
+        var seeded = ManualWorkDraft()
+        seeded.systemID = prefill?.systemID
+        seeded.description = prefill?.description ?? ""
+        _draft = State(initialValue: seeded)
+    }
 
     @Environment(\.dismiss) private var dismiss
     @State private var draft = ManualWorkDraft()

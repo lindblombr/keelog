@@ -61,13 +61,35 @@ final class MaintenanceReviewModel {
 
     // MARK: - Grouping
 
-    private var pending: [MaintenanceItem] { items.filter { $0.state == .needsReview } }
+    /// Usability wave: when set (from a manual row's "Review N drafts →"
+    /// action), the queue shows ONLY that manual's rows. The filter
+    /// narrows what the surface shows; it never hides data from the
+    /// accept/discard plumbing itself.
+    var documentFilter: UUID?
+
+    private var visibleItems: [MaintenanceItem] {
+        guard let documentFilter else { return items }
+        return items.filter { $0.provenance?.documentId == documentFilter }
+    }
+
+    /// Banner text while the queue is filtered (nil = unfiltered).
+    var filterBanner: String? {
+        guard let documentFilter else { return nil }
+        if let name = sourceNames[documentFilter] {
+            return UserCopy.reviewFilterBanner(manual: name, count: pendingCount)
+        }
+        return UserCopy.reviewFilterUnknownManual
+    }
+
+    func clearDocumentFilter() { documentFilter = nil }
+
+    private var pending: [MaintenanceItem] { visibleItems.filter { $0.state == .needsReview } }
     var manualDrafts: [MaintenanceItem] { pending.filter { $0.basis == .manual } }
     var webDrafts: [MaintenanceItem] { pending.filter { $0.basis == .web } }
     var otherDrafts: [MaintenanceItem] {
         pending.filter { $0.basis != .manual && $0.basis != .web }
     }
-    var acceptedRows: [MaintenanceItem] { items.filter { $0.state == .confirmed } }
+    var acceptedRows: [MaintenanceItem] { visibleItems.filter { $0.state == .confirmed } }
     var pendingCount: Int { pending.count }
 
     /// Accepted rows still carrying an unverified quote — the permanent
@@ -84,7 +106,7 @@ final class MaintenanceReviewModel {
             && item.provenance?.quoteVerified == true
     }
 
-    var bulkAcceptableCount: Int { items.filter(Self.bulkAcceptable).count }
+    var bulkAcceptableCount: Int { visibleItems.filter(Self.bulkAcceptable).count }
 
     func hasNoTrigger(_ item: MaintenanceItem) -> Bool {
         item.intervalMonths == nil && item.intervalHours == nil && item.dueMonth == nil

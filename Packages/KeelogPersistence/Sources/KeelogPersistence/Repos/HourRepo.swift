@@ -186,9 +186,25 @@ public struct MaintenanceRepo: Sendable {
         ) > 0
    }
 
+    /// Repo delete for a schedule item. `matches` rows are child rows of
+    /// the item (`maintenance_item_id NOT NULL REFERENCES
+    /// maintenance_items(id)`, `foreign_keys=ON` immediate), so they go
+    /// FIRST — same order DocumentRepo's cascade established. Logged
+    /// work is untouched: `work_items` never references the item, and
+    /// the hours you recorded reference systems, not plans.
+    /// Single transaction; false when the item row is gone.
     @discardableResult
     public func delete(id: UUID) async throws -> Bool {
-        return try await db.runReturningChanges("DELETE FROM maintenance_items WHERE id = ?;", params: [id.uuidString]) > 0
+        try await db.transaction { db in
+            _ = try await db.runReturningChanges(
+                "DELETE FROM matches WHERE maintenance_item_id = ?;",
+                params: [id.uuidString]
+            )
+            return try await db.runReturningChanges(
+                "DELETE FROM maintenance_items WHERE id = ?;",
+                params: [id.uuidString]
+            ) > 0
+        }
    }
 
     /// Params **without** the id: insert prepends it, update appends it.

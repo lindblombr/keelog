@@ -90,6 +90,12 @@ struct KeelogApp: App {
             BoatCommands(container: container)
             // Troubleshooting tape: opens the volatile Activity Log window
             // (memory-only lines; nothing it shows is stored by the app).
+            //
+            // Bug-fix (usability wave): the `Window` scene's own auto
+            // entry in the Window menu is unreplaceable (verified live),
+            // so this opener lives in View with the shortcut — the
+            // Window menu now shows exactly ONE "Activity Log" entry
+            // instead of two. See ActivityLogCommands.
             ActivityLogCommands()
             #if DEBUG
             CommandMenu("Debug") {
@@ -109,12 +115,22 @@ struct KeelogApp: App {
     }
 }
 
-/// The Window-menu opener for the Activity Log (troubleshooting tape).
+/// The opener for the Activity Log (troubleshooting tape) — View ▸.
+///
+/// Why not the Window menu (verified live on macOS 27 beta, AX menu
+/// dump): a `Window` scene contributes its own "Activity Log" entry to
+/// the Window menu, and that entry is NOT inside any replaceable
+/// command group — `CommandGroup(replacing: .windowList)` left BOTH
+/// entries in place. So the Window menu keeps exactly the one auto
+/// entry, and the keyboard shortcut (which the auto entry can't carry)
+/// lives on this one in the View menu instead. One visible entry per
+/// menu, no duplicate.
 private struct ActivityLogCommands: Commands {
     @Environment(\.openWindow) private var openWindow
 
     var body: some Commands {
-        CommandGroup(after: .windowList) {
+        CommandGroup(after: .sidebar) {
+            Divider()
             Button(UserCopy.activityLogMenuTitle) {
                 openWindow(id: "activity-log")
             }

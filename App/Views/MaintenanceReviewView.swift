@@ -11,6 +11,7 @@ struct ReviewPaneView: View {
         var id: String { rawValue }
     }
 
+    @Environment(AppContainer.self) private var container
     @State private var tab: Tab = .documents
 
     var body: some View {
@@ -23,12 +24,41 @@ struct ReviewPaneView: View {
             .fixedSize()
             .padding(.top, 8)
             .accessibilityIdentifier("review-tab-picker")
+            // Banner while the maintenance queue is filtered to one
+            // manual's drafts (opened from that manual's row action).
+            if let banner = container.maintenanceReviewVM.filterBanner {
+                HStack(spacing: 8) {
+                    Text(banner).font(.callout).foregroundStyle(.secondary)
+                    Button(UserCopy.reviewClearFilter) {
+                        container.maintenanceReviewVM.clearDocumentFilter()
+                    }
+                    .buttonStyle(.borderless)
+                    .accessibilityIdentifier("review-filter-clear")
+                    Spacer()
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .background(.quaternary.opacity(0.5))
+                .accessibilityIdentifier("review-filter-banner")
+            }
             switch tab {
             case .documents: ReviewQueueView()
             case .maintenance: MaintenanceReviewView()
             }
         }
+        // A manual row's "Review N drafts →" routes here: land on the
+        // maintenance tab, then clear the one-shot request.
+        .onAppear { consumeReviewTabRequest() }
+        .onChange(of: container.shell.reviewOpenMaintenance) { _, wanted in
+            if wanted { consumeReviewTabRequest() }
+        }
         .accessibilityIdentifier("review-pane")
+    }
+
+    private func consumeReviewTabRequest() {
+        guard container.shell.reviewOpenMaintenance else { return }
+        tab = .maintenance
+        container.shell.reviewOpenMaintenance = false
     }
 }
 

@@ -61,11 +61,18 @@ public struct ManualLearningPipeline: Sendable {
         public var client: any ProviderClient
         public var capabilities: Capabilities
         public var visionModel: String?
+        /// Usability wave: the plain endpoint name the owner gave their
+        /// helper (non-secret config, §10) — used on failure trails.
+        public var helperName: String?
 
-        public init(client: any ProviderClient, capabilities: Capabilities, visionModel: String? = nil) {
+        public init(
+            client: any ProviderClient, capabilities: Capabilities,
+            visionModel: String? = nil, helperName: String? = nil
+        ) {
             self.client = client
             self.capabilities = capabilities
             self.visionModel = visionModel
+            self.helperName = helperName
         }
     }
 
@@ -440,7 +447,12 @@ public struct ManualLearningPipeline: Sendable {
                 envelope = try await chunkCall(request: request, client: client)
             } catch {
                 lastRaw = InvoiceExtractionPipeline.rawText(of: error)
-                try await fail(documentID, InvoiceExtractionPipeline.userCopy(for: error), raw: lastRaw)
+                try await fail(
+                    documentID, InvoiceExtractionPipeline.userCopy(for: error), raw: lastRaw,
+                    during: InvoiceExtractionPipeline.helperCall(
+                        "manual pages \(chunk.label)", helper: plan.helperName
+                    )
+                )
             }
             lastRaw = await recorder.raw(forSchemaNamed: MaintenanceChunkSchema.schema.name)
             // Group titles this chunk knows about — used below to drop
@@ -694,9 +706,14 @@ public struct ManualLearningPipeline: Sendable {
         return spaced.isEmpty ? nil : spaced
     }
 
-    private func fail(_ documentID: UUID, _ message: String, raw: String?) async throws -> Never {
+    /// `during` names the helper call the failure came out of (jobs-lane
+    /// tape; nil = not a helper-call failure).
+    private func fail(
+        _ documentID: UUID, _ message: String, raw: String?,
+        during: String? = nil
+    ) async throws -> Never {
         _ = try? await deps.documents.setStatus(id: documentID, status: .failed)
-        throw JobQueue.JobFailure(message: message, rawPayload: raw)
+        throw JobQueue.JobFailure(message: message, rawPayload: raw, helperCall: during)
     }
 }
 

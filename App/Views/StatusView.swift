@@ -78,6 +78,20 @@ private struct StatusRowView: View {
     let viewModel: StatusViewModel
     let row: StatusViewModel.Row
 
+    @Environment(AppContainer.self) private var container
+    /// "Log this work →" opens Add Work prefilled with this item.
+    @State private var logWorkTarget: LogWorkTarget?
+    /// The latest confirmed reading "Start from current meter" would use.
+    @State private var meterProposal: HourEntry?
+    @State private var confirmScheduleDelete = false
+
+    /// Sheet payload for "Log this work" (private to this file).
+    private struct LogWorkTarget: Identifiable {
+        let id = UUID()
+        let title: String
+        let systemID: UUID?
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .firstTextBaseline) {
@@ -115,6 +129,41 @@ private struct StatusRowView: View {
             actions
         }
         .padding(.vertical, 2)
+        // noHourData needs the latest confirmed reading for its button
+        // label; loaded once per row state, never on a timer.
+        .task(id: "\(row.id.uuidString)-\(row.status.status.rawValue)-\(row.status.needsInputReason ?? "")") {
+            meterProposal = nil
+            if row.status.status == .needsInput, row.status.needsInputReason == "noHourData" {
+                meterProposal = await viewModel.meterBaselineProposal(row: row)
+            }
+        }
+        .sheet(item: $logWorkTarget) { target in
+            AddWorkSheet(
+                container: container,
+                prefill: AddWorkSheet.Prefill(description: target.title, systemID: target.systemID)
+            )
+        }
+        // Standing rule (user): an actionable state must carry the way
+        // out. Deleting a schedule item confirms HERE, and the copy is
+        // TRUE about history: logs and hours stay, only the plan goes.
+        .confirmationDialog(
+            UserCopy.statusScheduleDeleteTitle(name: row.item.title),
+            isPresented: $confirmScheduleDelete,
+            titleVisibility: .visible
+        ) {
+            Button(UserCopy.statusScheduleDeleteAction, role: .destructive) {
+                Task {
+                    await viewModel.deleteScheduleItem(row: row)
+                    await container.refreshBoatMenu()
+                }
+            }
+            Button(UserCopy.jobDeleteKeepButton, role: .cancel) {}
+        } message: {
+            Text(UserCopy.statusScheduleDeleteBody(name: row.item.title))
+        }
+        .contextMenu {
+            Button(UserCopy.statusScheduleDeleteAction) { confirmScheduleDelete = true }
+        }
     }
 
     @ViewBuilder
@@ -142,6 +191,33 @@ private struct StatusRowView: View {
                     .buttonStyle(.borderedProminent)
                     .controlSize(.small)
                     .accessibilityIdentifier("status-tell-keelog")
+                // noHourData closes on the spot (standing rule): start
+                // from the latest meter reading, or route to Hours with
+                // the system ready when no reading exists yet.
+                if row.status.needsInputReason == "noHourData" {
+                    if let meterProposal {
+                        Button(
+                            UserCopy.statusMeterBaselineAction(
+                                hours: StatusViewModel.hoursText(meterProposal.hours)
+                            )
+                        ) {
+                            // No local clearing needed after the tap: the
+                            // reload below flips the row's state, which
+                            // re-runs the id-keyed `.task` and refreshes
+                            // the proposal.
+                            Task { await viewModel.setMeterBaseline(row: row) }
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.small)
+                        .accessibilityIdentifier("status-meter-baseline")
+                    }
+                    Button(UserCopy.statusMeterAddAction) {
+                        container.hoursVM.pendingAddSystemID = row.item.systemId
+                        container.shell.selection = .hours
+                    }
+                    .controlSize(.small)
+                    .accessibilityIdentifier("status-meter-add")
+                }
             } else if row.status.status != .disabled {
                 Button("Record done") { viewModel.recordingRow = row }
                     .buttonStyle(.borderedProminent)
@@ -152,6 +228,15 @@ private struct StatusRowView: View {
                 }
                 .controlSize(.small)
                 .accessibilityIdentifier("status-snooze")
+                if row.status.status == .overdue || row.status.status == .due {
+                    Button(UserCopy.statusLogThisWorkAction) {
+                        logWorkTarget = LogWorkTarget(
+                            title: row.item.title, systemID: row.item.systemId
+                        )
+                    }
+                    .controlSize(.small)
+                    .accessibilityIdentifier("status-log-this-work")
+                }
             }
             Button("Edit schedule") { viewModel.editingRow = row }
                 .controlSize(.small)
@@ -161,6 +246,9 @@ private struct StatusRowView: View {
             }
             .controlSize(.small)
             .accessibilityIdentifier("status-disable")
+            Button(UserCopy.statusScheduleDeleteAction) { confirmScheduleDelete = true }
+                .controlSize(.small)
+                .accessibilityIdentifier("status-schedule-delete")
         }
     }
 

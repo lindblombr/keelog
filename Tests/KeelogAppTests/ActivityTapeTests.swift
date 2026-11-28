@@ -58,7 +58,7 @@ struct ActivityTapeTests {
         #expect(line?.message.contains("rejected the request") == true)
     }
 
-    // MARK: helper lane: one honest line per failed call
+    // MARK: helper lane: a REQUEST OUT line and a RESPONSE BACK line
 
     private struct FailOnceClient: ProviderClient {
         func chat(_ req: ChatRequest) async throws -> ChatResponse {
@@ -68,7 +68,7 @@ struct ActivityTapeTests {
         func probe() async throws -> Capabilities { Capabilities() }
     }
 
-    @Test("a failed helper call leaves one helper-lane line with the failure digest")
+    @Test("a helper call puts REQUEST OUT + RESPONSE BACK on the tape (failure digest redacted)")
     func failedHelperCallHitsTape() async throws {
         let db = try SQLDB.openMemory()
         try await db.migrate()
@@ -87,16 +87,24 @@ struct ActivityTapeTests {
         }
 
         let entries = await tape.entries()
-        #expect(entries.count == 1)
-        let line = try #require(entries.first)
-        #expect(line.lane == .helper)
-        // Which helper, which purpose (the call-log wording), ms, failed,
-        // plus the redacted reason the transport carried back.
-        #expect(line.message.contains("Helper call failed"))
-        #expect(line.message.contains("A test check from Settings"))
-        #expect(line.message.contains("Test helper"))
-        #expect(line.message.contains("the helper said no"))
-        #expect(line.message.contains("ms"))
+        #expect(entries.count == 2)
+        let out = try #require(entries.first)
+        let back = try #require(entries.last)
+        #expect(out.lane == .helper && back.lane == .helper)
+        // REQUEST OUT: which helper, which purpose, the rough wire size,
+        // and — for an unversioned check — that it says so honestly.
+        #expect(out.message.contains("Helper request out"))
+        #expect(out.message.contains("A test check from Settings"))
+        #expect(out.message.contains("Test helper"))
+        #expect(out.message.contains("bytes out"))
+        #expect(out.message.contains("unversioned check"))
+        // RESPONSE BACK: the failure digest the transport carried back,
+        // the endpoint and the ms it took.
+        #expect(back.message.contains("Helper response back"))
+        #expect(back.message.contains("no answer after"))
+        #expect(back.message.contains("Test helper"))
+        #expect(back.message.contains("the helper said no"))
+        #expect(back.message.contains("ms"))
 
         // And the durable call log still got its own row (tape ≠ call log,
         // both are written — the tape never replaces it).

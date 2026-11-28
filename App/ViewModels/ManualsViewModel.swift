@@ -30,6 +30,9 @@ final class ManualsViewModel {
     private let providerSettings: ProviderSettingsService
     private let documentStore: DocumentStore
     private let jobQueue: JobQueue
+    /// Usability wave: live per-manual draft counts (the "Review N drafts →"
+    /// action). Optional so test fixtures don't need a DB; nil = no counts.
+    private let maintenance: MaintenanceRepo?
     /// Same seam the learn job uses (AppContainer's plan builder): resolve
     /// the helper for the coverage check. `nil` answer = "no helper" =
     /// unscoped, silent.
@@ -62,6 +65,10 @@ final class ManualsViewModel {
     /// `webSearch` capability. The opt-in itself stays a view decision.
     private(set) var webSearchAvailable = false
     private(set) var scopeStages: [UUID: ScopeStage] = [:]
+    /// LIVE count of still-un-reviewed drafts each manual produced
+    /// (usability wave: the row's "Review N drafts →" action only shows
+    /// when this is > 0 — accepted/discarded drafts stop counting).
+    private(set) var draftCounts: [UUID: Int] = [:]
     private(set) var scopePicks: [UUID: ScopePick] = [:]
     /// Probed variant names (survives sheet close so "change" can reopen
     /// the picker without re-asking the helper).
@@ -81,7 +88,8 @@ final class ManualsViewModel {
         providerSettings: ProviderSettingsService,
         documentStore: DocumentStore,
         jobQueue: JobQueue,
-        scopeHelper: @escaping @Sendable () async -> ManualLearningPipeline.ProviderPlan? = { nil }
+        scopeHelper: @escaping @Sendable () async -> ManualLearningPipeline.ProviderPlan? = { nil },
+        maintenance: MaintenanceRepo? = nil
     ) {
         self.documents = documents
         self.vessels = vessels
@@ -90,6 +98,7 @@ final class ManualsViewModel {
         self.documentStore = documentStore
         self.jobQueue = jobQueue
         self.scopeHelper = scopeHelper
+        self.maintenance = maintenance
     }
 
     var selectedVessel: Vessel? {
@@ -111,6 +120,20 @@ final class ManualsViewModel {
                 manuals = try await documents.list(vesselID: vesselID, kind: .manual)
             } else {
                 manuals = []
+            }
+            // Live draft counts per manual (fresh reads — accepted or
+            // discarded drafts stop counting immediately).
+            if let maintenance, let vesselID = selectedVesselID {
+                var counts: [UUID: Int] = [:]
+                let drafts = (try? await maintenance.list(
+                    vesselID: vesselID, state: .needsReview, enabledOnly: false
+                )) ?? []
+                for item in drafts {
+                    if let docID = item.provenance?.documentId { counts[docID, default: 0] += 1 }
+                }
+                draftCounts = counts
+            } else {
+                draftCounts = [:]
             }
             learnJobs = ((try? await jobQueue.list(includeFinished: true)) ?? [])
                 .filter { $0.kind == .manualLearn }
@@ -168,6 +191,11 @@ final class ManualsViewModel {
 
     /// Drafted-item count from the pipeline's `ManualLearnEnvelope`
     /// (`documents.raw_extraction`), Flow C's "Keelog found N…" line.
+    /// Still-un-reviewed drafts from this manual (usability wave).
+    func draftsWaiting(for document: VesselDocument) -> Int? {
+        draftCounts[document.id]
+    }
+
     func draftedCount(for document: VesselDocument) -> Int? {
         guard document.status == .needsReview, let raw = document.rawExtraction,
               let data = raw.data(using: .utf8),

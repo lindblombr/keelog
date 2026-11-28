@@ -375,6 +375,77 @@ final class StatusViewModel {
 
     // MARK: - Helpers
 
+    // MARK: - Actionable-state resolutions (usability wave)
+    //
+    // Standing rule (user): "Anything with an actionable state (Drafts
+    // waiting for you, noHourData, failed, …) MUST have a button or
+    // navigation item that takes the user to where it can be resolved."
+
+    /// The latest CONFIRMED meter reading for a system as of `now` —
+    /// same selection rule HoursResolver uses (recorded_on ≤ now, latest
+    /// wins, same-day tie goes to the larger reading).
+    private func latestConfirmedReading(systemID: UUID) async -> HourEntry? {
+        guard let vesselID = selectedVesselID else { return nil }
+        let cutoff = now()
+        let entries = ((try? await hours.timeline(vesselID: vesselID, systemID: systemID)) ?? [])
+            .filter { $0.confirmed && $0.recordedOn <= cutoff }
+        return entries.max { lhs, rhs in
+            if lhs.recordedOn != rhs.recordedOn { return lhs.recordedOn < rhs.recordedOn }
+            if lhs.hours != rhs.hours { return lhs.hours < rhs.hours }
+            return lhs.id.uuidString < rhs.id.uuidString
+        }
+    }
+
+    /// The reading a noHourData row's "Start from current meter" button
+    /// would use (nil = no confirmed reading for the item's system yet —
+    /// the button then routes to Hours instead).
+    func meterBaselineProposal(row: Row) async -> HourEntry? {
+        guard let systemID = row.item.systemId else { return nil }
+        return await latestConfirmedReading(systemID: systemID)
+    }
+
+    /// "Start from current meter": pins the item's hour count to the
+    /// latest confirmed reading (`baseline_hours` + `baseline_date`),
+    /// which gives the Scheduler a hours-bearing anchor — the noHourData
+    /// state recomputes on the reload below. Honest note on every path.
+    func setMeterBaseline(row: Row) async {
+        guard let entry = await meterBaselineProposal(row: row) else {
+            actionNote = UserCopy.statusMeterBaselineNoReading
+            return
+        }
+        var item = row.item
+        item.baselineHours = entry.hours
+        item.baselineDate = entry.recordedOn
+        do {
+            _ = try await maintenance.update(item)
+            actionNote = UserCopy.statusMeterBaselineDone(
+                system: row.systemName ?? "that system",
+                hours: Self.hoursText(entry.hours)
+            )
+            await reload()
+        } catch {
+            actionNote = UserCopy.historySaveFailed
+        }
+    }
+
+    /// Delete the schedule item (the VIEW confirms first — nothing here
+    /// runs without that tap). The repo drops the item↔log match links
+    /// first; logged work and recorded hours are never touched.
+    func deleteScheduleItem(row: Row) async {
+        do {
+            _ = try await maintenance.delete(id: row.item.id)
+            actionNote = UserCopy.statusScheduleDeletedNotice
+            await reload()
+        } catch {
+            actionNote = UserCopy.statusScheduleDeleteFailed(message: "\(error)")
+        }
+    }
+
+    /// Plain hours text for copy ("412" / "412.5").
+    static func hoursText(_ value: Double) -> String {
+        value == value.rounded() ? String(Int(value)) : String(format: "%.1f", value)
+    }
+
     private static func number(_ text: String) -> Double? {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         return trimmed.isEmpty ? nil : Double(trimmed)

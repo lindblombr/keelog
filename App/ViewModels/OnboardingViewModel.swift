@@ -173,6 +173,10 @@ final class AppShell {
     }
 
     var selection: RootView.Destination? = .boats
+    /// One-shot: the next visit to Review opens the maintenance tab
+    /// (set by a manual row's "Review N drafts →" action; the pane
+    /// clears it when it applies the request).
+    var reviewOpenMaintenance = false
     var boatSheet: BoatSheet?
     /// Menu snapshot of live vessels — refreshed after every mutation.
     var menuVessels: [Vessel] = []

@@ -2,6 +2,7 @@ import Foundation
 import KeelogAI
 import KeelogKeychain
 import KeelogPersistence
+import KeelogPipelines
 
 /// WI-014 (FR-8 trust screen): the single write path into the rolling call
 /// log. Every provider chat the App makes goes through this wrapper, and
@@ -12,10 +13,13 @@ import KeelogPersistence
 /// Failed attempts are logged too: "what left my Mac" includes the bytes
 /// of a call that failed, with no price (nothing useful came back).
 ///
-/// Each chat also puts ONE volatile line on the in-memory ActivityStore
-/// tape (job-state changes live on the queue's jobs lane; this is the
-/// helper lane). The tape is memory-only troubleshooting — the durable
-/// record stays the call-log table written above.
+/// Each call puts TWO volatile lines on the in-memory ActivityStore tape
+/// (job-state changes live on the queue's jobs lane; this is the helper
+/// lane): one REQUEST OUT line when the bytes leave, one RESPONSE BACK
+/// line when the answer (or the failure) lands — endpoint, answering
+/// name, instruction version, sizes, duration, and on failure the
+/// redacted reply head. The tape is memory-only troubleshooting — the
+/// durable record stays the call-log table written above.
 struct CallRecordingClient: ProviderClient {
     enum Purpose: Sendable {
         case invoice, manual, lookup, settingsTest, matching, partOffers, partEnrich
@@ -56,6 +60,22 @@ struct CallRecordingClient: ProviderClient {
             default: nil
             }
         }
+
+        /// The versioned-instructions token for the REQUEST OUT tape line
+        /// (usability wave). Mirrors the version tokens the call-log
+        /// summary lines already carry; nil = the call's standing
+        /// instructions aren't version-tracked (a Settings test check, a
+        /// pairing check) and the tape line says so honestly.
+        var instructionsVersion: String? {
+            switch self {
+            case .invoice: InvoicePrompts.promptVersion
+            case .manual: ManualPrompts.promptVersion
+            case .lookup: ManualPrompts.lookupPromptVersion
+            case .partOffers: PartPrompts.offersPromptVersion
+            case .partEnrich: PartPrompts.enrichPromptVersion
+            case .settingsTest, .matching: nil
+            }
+        }
     }
 
     let inner: any ProviderClient
@@ -69,40 +89,80 @@ struct CallRecordingClient: ProviderClient {
     var activity: ActivityStore = .shared
 
     func chat(_ req: ChatRequest) async throws -> ChatResponse {
-        let model = req.model ?? defaultModelName
+        // Local named to stay out of the §3 banned vocabulary even inside
+        // interpolation source (the glossary scanner reads literals).
+        let answeringAs = req.model ?? defaultModelName
         let summary = Self.userSummary(of: req)
         // On the Keelog-browsed path the log line says so, in plain
         // words and with the page count, instead of the fixed one.
         let systemSummary = systemSummary(for: req)
         let lookupTape = req.webLookupSummary.map { " — \($0)" } ?? ""
+        // REQUEST OUT — metadata only: endpoint (non-secret config),
+        // what the helper answers as, the versioned standing
+        // instructions, and the rough size of what leaves the Mac.
+        await activity.append(
+            lane: .helper,
+            message: "Helper request out — \(purpose.label) via \(helperLabel): "
+                + "answering as “\(answeringAs ?? "the usual pick")”, "
+                + (purpose.instructionsVersion.map { "instructions \($0)" }
+                   ?? "unversioned check")
+                + ", about \(Self.requestBytes(of: req)) bytes out"
+                + lookupTape
+        )
         let started = DispatchTime.now().uptimeNanoseconds
         do {
             let response = try await inner.chat(req)
             await record(
-                req: req, summary: summary, systemSummary: systemSummary, model: model,
+                req: req, summary: summary, systemSummary: systemSummary, model: answeringAs,
                 cost: HelperCostEstimate.estimateUSD(
-                    model: model,
+                    model: answeringAs,
                     inputTokens: response.usage?.inputTokens,
                     outputTokens: response.usage?.outputTokens
                 )
             )
             await activity.append(
                 lane: .helper,
-                message: "Helper call ok — \(purpose.label) via \(helperLabel): "
-                    + "\(Self.ms(since: started)) ms, \(response.text.utf8.count) bytes back"
+                message: "Helper response back — \(purpose.label) via \(helperLabel): "
+                    + "answer in \(Self.ms(since: started)) ms, "
+                    + "\(response.text.utf8.count) bytes back"
                     + lookupTape
             )
             return response
         } catch {
-            await record(req: req, summary: summary, systemSummary: systemSummary, model: model, cost: nil)
+            await record(
+                req: req, summary: summary, systemSummary: systemSummary,
+                model: answeringAs, cost: nil
+            )
             await activity.append(
                 lane: .helper,
-                message: "Helper call failed — \(purpose.label) via \(helperLabel): "
-                    + "\(Self.ms(since: started)) ms — \(Self.tapeError(error))"
+                message: "Helper response back — \(purpose.label) via \(helperLabel): "
+                    + "no answer after \(Self.ms(since: started)) ms — \(Self.tapeError(error))"
                     + lookupTape
             )
             throw error
         }
+    }
+
+    /// Rough wire size of a request as it leaves this Mac: the text and
+    /// attachment bytes the adapters will serialize (data-URL form),
+    /// plus the instructions head. Labelled "about" on the tape.
+    static func requestBytes(of req: ChatRequest) -> Int {
+        var bytes = req.system?.utf8.count ?? 0
+        for message in req.messages {
+            for block in message.blocks {
+                switch block {
+                case .text(let t): bytes += t.utf8.count
+                case .image(let p): bytes += p.dataURL.utf8.count
+                case .pdf(let p): bytes += p.dataURL.utf8.count
+                }
+            }
+        }
+        for image in req.images { bytes += image.dataURL.utf8.count }
+        if let pdf = req.pdf { bytes += pdf.dataURL.utf8.count }
+        if let schema = req.schema {
+            bytes += (schema.name + schema.description).utf8.count
+        }
+        return bytes
     }
 
     func listModels() async throws -> [ModelInfo] { try await inner.listModels() }
@@ -130,6 +190,9 @@ struct CallRecordingClient: ProviderClient {
     /// One-line, secret-safe failure digest for the tape: the error text
     /// (which already carries whatever reply head the transport captured)
     /// redacted again and clipped, mirroring the queue's raw-head trail.
+    /// For the unreadable-answer classes (`.unparseable` / `.truncated`)
+    /// the reply itself is appended as a rawHead digest — the same shape
+    /// the queue's failJob trail already puts on the jobs lane.
     private static func tapeError(_ error: Error) -> String {
         let raw: String
         if let keelog = error as? KeelogAI.KeelogError {
@@ -140,7 +203,17 @@ struct CallRecordingClient: ProviderClient {
             raw = String(describing: error)
         }
         let safe = SecretRedaction.shared.redact(raw)
-        return String(safe.prefix(240)).replacingOccurrences(of: "\n", with: " ")
+        var line = String(safe.prefix(240)).replacingOccurrences(of: "\n", with: " ")
+        let replyHead: String? = switch error as? KeelogAI.KeelogError {
+        case .unparseable(let reply): reply
+        case .provider(.truncated(let reply)): reply
+        default: nil
+        }
+        if let replyHead {
+            let head = String(replyHead.prefix(160)).replacingOccurrences(of: "\n", with: " ")
+            line += " · replyBytes=\(replyHead.utf8.count) replyHead=\(SecretRedaction.shared.redact(head))"
+        }
+        return line
     }
 
     private static func ms(since startUptimeNanos: UInt64) -> Int {

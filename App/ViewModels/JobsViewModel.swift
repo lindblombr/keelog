@@ -21,6 +21,8 @@ final class JobsViewModel {
     /// Sidebar badge: everything the owner might still be waiting on.
     var activeCount: Int { jobs.filter { !$0.isTerminal }.count }
     var waitingToRetry: Bool { waits.isWaiting }
+    /// One-line outcome of a delete attempt (the panel shows + clears it).
+    var actionNote: String?
 
     init(jobQueue: JobQueue, waits: HelperWaitCenter) {
         self.jobQueue = jobQueue
@@ -40,6 +42,41 @@ final class JobsViewModel {
         case .resume: try? await jobQueue.resume(jobID: job.id)
         case .retry: try? await jobQueue.retry(jobID: job.id)
         }
+        await refresh()
+    }
+
+    // MARK: - Deleting rows (usability wave)
+
+    /// Remove a TERMINAL job's row from the list. The queue is the only
+    /// door (it refuses anything still in flight); the durable call log
+    /// and every history row the job wrote are untouched — this clears
+    /// the job row and nothing else.
+    func delete(_ job: JobRecord) async {
+        let removed = (try? await jobQueue.deleteIfTerminal(jobID: job.id)) ?? false
+        actionNote = removed ? UserCopy.jobRowDeleted : UserCopy.jobRowNotDeletable
+        await refresh()
+    }
+
+    /// "Cancel then delete" for queued/running/paused rows: stop the job
+    /// through the existing cancel door, wait for it to LAND, then remove
+    /// the row — the row is never ripped out mid-run. If the handler is
+    /// still settling after a fair wait, the note says so honestly and
+    /// the row stays.
+    func cancelThenDelete(_ job: JobRecord) async {
+        guard !job.isTerminal else { await delete(job); return }
+        try? await jobQueue.cancel(jobID: job.id)
+        // Poll the settle at a calm cadence (≈30 s ceiling). A queued
+        // row is cancelled synchronously and lands on the first pass; a
+        // running one lands at its next cooperative boundary.
+        for _ in 0..<150 {
+            if (try? await jobQueue.deleteIfTerminal(jobID: job.id)) == true {
+                actionNote = UserCopy.jobRowCancelledAndDeleted
+                await refresh()
+                return
+            }
+            try? await Task.sleep(nanoseconds: 200_000_000)
+        }
+        actionNote = UserCopy.jobRowStillSettling
         await refresh()
     }
 }
