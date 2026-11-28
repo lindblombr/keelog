@@ -591,7 +591,13 @@ public struct ManualLearningPipeline: Sendable {
                     .map { ImagePart(data: $0.pngData, mediaType: "image/png") }
                 : [],
             pdf: mode == .providerPDF ? chunkPDFPart(fileURL: fileURL, chunk: chunk, document: document) : nil,
-            maxTokens: chunkMaxTokens,
+            // Answer budget scales with the chunk: a 40-page wiring diagram
+            // yields a few findings; a raw-parts index page can answer in
+            // thousands of tokens. A flat cap truncates the big lists
+            // mid-JSON ("couldn't read the answer"). ~4 chars/token, so
+            // text.count/3 leaves headroom; the floor is the configured
+            // default and the ceiling keeps one chunk sane.
+            maxTokens: max(chunkMaxTokens, min(16_384, text.count / 3)),
             model: mode == .providerVision ? plan.visionModel : nil
         )
     }
