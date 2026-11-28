@@ -8,7 +8,7 @@ import SwiftUI
 /// and navigation to the placeholder + live feature views.
 struct RootView: View {
     enum Destination: String, CaseIterable, Identifiable {
-        case boats, review, history, hours, status, manuals, jobs, settings
+        case boats, review, history, hours, status, manuals, parts, jobs, settings
         var id: String { rawValue }
 
         var title: String {
@@ -19,6 +19,7 @@ struct RootView: View {
             case .hours: "Hours"
             case .status: "Maintenance Status"
             case .manuals: "Manuals"
+            case .parts: "Parts"
             case .jobs: "Jobs"
             case .settings: "Settings"
             }
@@ -176,6 +177,7 @@ struct RootView: View {
         case .hours: HoursView()
         case .status: StatusView()
         case .manuals: ManualsView()
+        case .parts: PartsListView()
         case .jobs: JobsView()
         case .settings: SettingsView()
         }
@@ -212,6 +214,7 @@ struct RootView: View {
         case .hours: "speedometer"
         case .status: "calendar.badge.exclamationmark"
         case .manuals: "book"
+        case .parts: "shippingbox"
         case .jobs: "gearshape.2"
         case .settings: "gear"
         }
