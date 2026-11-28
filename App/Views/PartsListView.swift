@@ -279,54 +279,108 @@ private struct PartsPane: View {
         }
     }
 
+    // MARK: Sortable columns (one property each — see the note in `table`)
+
+    private var partNumberColumn: some TableColumnContent<PartRow, KeyPathComparator<PartRow>> {
+        TableColumn("Part number", value: \PartRow.partNumberSortKey) { numberCell($0) }
+            .width(min: 110, ideal: 150)
+    }
+
+    private var descriptionColumn: some TableColumnContent<PartRow, KeyPathComparator<PartRow>> {
+        TableColumn("Description", value: \PartRow.nameSortKey) { nameCell($0) }
+            .width(min: 180, ideal: 380)
+    }
+
+    private var categoryColumn: some TableColumnContent<PartRow, KeyPathComparator<PartRow>> {
+        TableColumn("Category", value: \PartRow.categorySortKey) { categoryCell($0) }
+            .width(min: 80, ideal: 110)
+    }
+
+    private var systemColumn: some TableColumnContent<PartRow, KeyPathComparator<PartRow>> {
+        TableColumn("System", value: \PartRow.systemSortKey) { systemCell($0) }
+            .width(min: 80, ideal: 130)
+    }
+
+    private var lastReplacedColumn: some TableColumnContent<PartRow, KeyPathComparator<PartRow>> {
+        TableColumn("Last replaced", value: \PartRow.lastReplacedSortKey) { lastReplacedCell($0) }
+            .width(min: 100, ideal: 130)
+    }
+
+    private var sourceColumn: some TableColumnContent<PartRow, KeyPathComparator<PartRow>> {
+        TableColumn("Source", value: \PartRow.sourceSortKey) { sourceCell($0) }
+            .width(min: 120, ideal: 190)
+    }
+
+    // MARK: Table cells (own functions — see the sortable-column note)
+
+    private func numberCell(_ row: PartRow) -> some View {
+        Text(row.part.partNumber ?? PartsListView.Copy.noValue)
+            .font(.body.monospaced())
+            .foregroundStyle(row.part.partNumber == nil ? .secondary : .primary)
+    }
+
+    private func nameCell(_ row: PartRow) -> some View {
+        Text(row.part.name ?? PartsListView.Copy.noValue)
+            .foregroundStyle(row.part.name == nil ? .secondary : .primary)
+            .lineLimit(1)
+    }
+
+    private func categoryCell(_ row: PartRow) -> some View {
+        Text(categoryText(row))
+            .foregroundStyle(row.part.category == nil ? .secondary : .primary)
+            .lineLimit(1)
+    }
+
+    private func systemCell(_ row: PartRow) -> some View {
+        Text(row.systemName ?? PartsListView.Copy.noValue)
+            .foregroundStyle(row.systemName == nil ? .secondary : .primary)
+            .lineLimit(1)
+    }
+
+    private func lastReplacedCell(_ row: PartRow) -> some View {
+        Text(lastReplacedText(row))
+            .foregroundStyle(row.lastReplaced == nil ? .secondary : .primary)
+            .lineLimit(1)
+            .accessibilityIdentifier("parts-last-replaced-\(row.id.uuidString)")
+    }
+
+    private func sourceCell(_ row: PartRow) -> some View {
+        Text(sourceText(row))
+            .foregroundStyle(row.sourceName != nil ? .primary : .secondary)
+            .lineLimit(1)
+            .accessibilityIdentifier("parts-source-\(row.id.uuidString)")
+    }
+
     /// A real `Table` (macOS): aligned, resizable, virtualized columns —
     /// thousands of parts stay a proper grid instead of drifting rows.
-    /// Order is owned by `PartsViewModel`; the table only renders it.
-    /// Multi-selection feeds the context menu (Edit/Delete/Search online),
-    /// the Delete key and the confirmation dialog; the selection set is
-    /// the VM's, so it survives reloads.
+    /// Column headers sort: every column carries its `value:` key path,
+    /// so a click writes one `KeyPathComparator` into `vm.sortState`
+    /// and the VM reorders the rows (the table renders the order, it
+    /// never rewrites the data). The VM's order is the default until a
+    /// header is clicked. Multi-selection feeds the context menu
+    /// (Edit/Delete/Search online), the Delete key and the confirmation
+    /// dialog; the selection set is the VM's, so it survives reloads.
     private var table: some View {
-        Table(vm.filteredRows, selection: $vm.selection) {
-            TableColumn("Part number") { row in
-                Text(row.part.partNumber ?? PartsListView.Copy.noValue)
-                    .font(.body.monospaced())
-                    .foregroundStyle(row.part.partNumber == nil ? .secondary : .primary)
-            }
-            .width(min: 110, ideal: 150)
-            TableColumn("Description") { row in
-                Text(row.part.name ?? PartsListView.Copy.noValue)
-                    .foregroundStyle(row.part.name == nil ? .secondary : .primary)
-                    .lineLimit(1)
-            }
-            .width(min: 180, ideal: 380)
-            TableColumn("Category") { row in
-                Text(categoryText(row))
-                    .foregroundStyle(row.part.category == nil ? .secondary : .primary)
-                    .lineLimit(1)
-            }
-            .width(min: 80, ideal: 110)
-            TableColumn("System") { row in
-                Text(row.systemName ?? PartsListView.Copy.noValue)
-                    .foregroundStyle(row.systemName == nil ? .secondary : .primary)
-                    .lineLimit(1)
-            }
-            .width(min: 80, ideal: 130)
-            TableColumn("Last replaced") { row in
-                Text(lastReplacedText(row))
-                    .foregroundStyle(row.lastReplaced == nil ? .secondary : .primary)
-                    .lineLimit(1)
-                    .accessibilityIdentifier("parts-last-replaced-\(row.id.uuidString)")
-            }
-            .width(min: 100, ideal: 130)
-            TableColumn("Source") { row in
-                Text(sourceText(row))
-                    .foregroundStyle(row.sourceName != nil ? .primary : .secondary)
-                    .lineLimit(1)
-                    .accessibilityIdentifier("parts-source-\(row.id.uuidString)")
-            }
-            .width(min: 120, ideal: 190)
+        Table(vm.filteredRows, selection: $vm.selection, sortOrder: $vm.sortState) {
+            // One computed property per column: six header-sortable
+            // columns fused into one builder expression is beyond the
+            // compiler's type-checking budget; with the sort type
+            // pinned in each property's return type, inference stays
+            // inside each column.
+            partNumberColumn
+            descriptionColumn
+            categoryColumn
+            systemColumn
+            lastReplacedColumn
+            sourceColumn
         }
         .accessibilityIdentifier("parts-list")
+        // One column at a time: if a shift-click stacks a second
+        // comparator, keep the most recent one. The table still only
+        // renders what `filteredRows` decided.
+        .onChange(of: vm.sortState) { _, newest in
+            if newest.count > 1 { vm.sortState = Array(newest.suffix(1)) }
+        }
         .contextMenu(forSelectionType: PartRow.ID.self) { ids in
             rowMenu(ids)
         } primaryAction: { ids in

@@ -92,6 +92,8 @@ public enum MaintenanceChunkSchema {
                 ("name", Schema.string("Part name/description")),
                 ("category", Schema.nullable(Schema.string(
                     "Short plain shelf label, e.g. 'Engine', 'Safety'"))),
+                ("group", Schema.nullable(Schema.string(
+                    "Exploded-view group/section title this part was listed under, as printed"))),
                 ("page", Schema.integer("1-based page")),
             ]), "Parts referenced by the manual")),
         ])

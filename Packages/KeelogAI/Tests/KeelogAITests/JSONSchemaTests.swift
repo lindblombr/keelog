@@ -81,9 +81,13 @@ struct JSONSchemaTests {
             == ["months", "hours", "calendarMonth"])
         let part = root["properties"]!["parts"]!["items"]!
         // snake_case preserved for parts (arch §7 spells part_number);
-        // `category` added with the shelf label (schema v5 plumbing).
+        // `category` added with the shelf label (schema v5 plumbing),
+        // `group` with the exploded-view section title (manual-learn.v3).
         #expect(Set(part["properties"]!.objectValue!.keys)
-            == ["part_number", "name", "page", "category"])
+            == ["part_number", "name", "page", "category", "group"])
+        // The group is optional in the strict-mode spelling: nullable.
+        #expect(part["properties"]!["group"]!["anyOf"] != nil
+            || part["properties"]!["group"]!["type"]!.arrayValue?.contains(.string("null")) == true)
     }
 
     @Test("VariantScopeSchema fields: multiVariant + variants")

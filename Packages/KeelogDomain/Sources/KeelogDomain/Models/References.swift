@@ -34,6 +34,19 @@ public struct PartRef: Codable, Sendable, Identifiable, Hashable {
     public var offersJSON: String?
     /// When `offersJSON` was last refreshed (SchemaV6). Storage-local.
     public var offersAt: Date?
+    /// What this part fits, in the owner's own words — the Learn-sheet
+    /// variant label ("4.3 MPI"), or the manual's own name, joined with
+    /// the boat's make/model when the row carries one (SchemaV7). Only
+    /// ever composed from text the owner already has; never invented.
+    /// Storage-local by design: absent from `CodingKeys` (the JSON
+    /// interchange v1 stays byte-identical) and from `==`/`hash` below,
+    /// exactly like `category` above.
+    public var fitment: String?
+    /// The exploded-view group/section title this part was listed under
+    /// in its manual ("Group 1 — Cylinder and Crank Case Group"); a
+    /// shelf address for the part, not a part of its own (SchemaV7).
+    /// Storage-local like the rest.
+    public var partsGroup: String?
 
     public init(
         id: UUID = UUID(),
@@ -47,7 +60,9 @@ public struct PartRef: Codable, Sendable, Identifiable, Hashable {
         notes: String? = nil,
         notesDraft: String? = nil,
         offersJSON: String? = nil,
-        offersAt: Date? = nil
+        offersAt: Date? = nil,
+        fitment: String? = nil,
+        partsGroup: String? = nil
     ) {
         self.id = id
         self.vesselId = vesselId
@@ -61,6 +76,8 @@ public struct PartRef: Codable, Sendable, Identifiable, Hashable {
         self.notesDraft = notesDraft
         self.offersJSON = offersJSON
         self.offersAt = offersAt
+        self.fitment = fitment
+        self.partsGroup = partsGroup
     }
 
     enum CodingKeys: String, CodingKey {
@@ -71,15 +88,17 @@ public struct PartRef: Codable, Sendable, Identifiable, Hashable {
         case name
         case systemId
         case provenance
-        // `category`, `notes`, `notesDraft`, `offersJSON` and `offersAt`
-        // intentionally NOT here — see the property comments: the JSON
-        // interchange v1 bytes must stay stable, and an export→import
-        // round trip drops these storage-local fields.
+        // `category`, `notes`, `notesDraft`, `offersJSON`, `offersAt`,
+        // `fitment` and `partsGroup` intentionally NOT here — see the
+        // property comments: the JSON interchange v1 bytes must stay
+        // stable, and an export→import round trip drops these
+        // storage-local fields.
     }
 
     /// Equality/hash ignore `category`, `notes`, `notesDraft`,
-    /// `offersJSON` and `offersAt` for the interchange-round-trip reason
-    /// above (the imported copy must still count as the same part).
+    /// `offersJSON`, `offersAt`, `fitment` and `partsGroup` for the
+    /// interchange-round-trip reason above (the imported copy must still
+    /// count as the same part).
     public static func == (lhs: PartRef, rhs: PartRef) -> Bool {
         lhs.id == rhs.id && lhs.vesselId == rhs.vesselId
             && lhs.documentId == rhs.documentId

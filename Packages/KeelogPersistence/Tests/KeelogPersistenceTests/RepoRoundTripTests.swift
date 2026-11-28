@@ -270,6 +270,9 @@ struct RepoRoundTripTests {
         edited.notesDraft = "Sits behind the raw-water pump cover."
         edited.offersJSON = "[{\"retailer\":\"West Marine\",\"title\":\"Oil filter 18-6094\"}]"
         edited.offersAt = KeelogDate.parseDateTime("2026-11-27T09:00:00Z")
+        // SchemaV7 storage-local columns likewise.
+        edited.fitment = "Mercruiser 4.3 MPI"
+        edited.partsGroup = "Group 7 — Steering and Controls"
         #expect(try await repo.update(edited))
 
         let fetched = try await repo.fetch(id: part.id)
@@ -281,6 +284,8 @@ struct RepoRoundTripTests {
         #expect(fetched?.notesDraft == "Sits behind the raw-water pump cover.")
         #expect(fetched?.offersJSON == "[{\"retailer\":\"West Marine\",\"title\":\"Oil filter 18-6094\"}]")
         #expect(fetched?.offersAt == KeelogDate.parseDateTime("2026-11-27T09:00:00Z"))
+        #expect(fetched?.fitment == "Mercruiser 4.3 MPI")
+        #expect(fetched?.partsGroup == "Group 7 — Steering and Controls")
         // A move to another vessel's id keeps the row keyed by id.
         edited.documentId = nil
         edited.vesselId = otherVessel.id

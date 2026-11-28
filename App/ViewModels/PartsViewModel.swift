@@ -13,6 +13,17 @@ enum PartsCategoryFilter: Hashable, Sendable {
     case uncategorized
 }
 
+/// Which Parts table column a header click asked to sort by
+/// (`PartsViewModel.sortState`). The comparator entry in the table's
+/// sort binding is identified by testing equality against freshly
+/// built candidates for each column/order — `KeyPathComparator`'s `==`
+/// is exact (same key path, same initializer, same order), so the
+/// candidates are built through precisely the initializer the table
+/// columns use.
+enum PartSortColumn: String, CaseIterable, Sendable {
+    case partNumber, name, category, system, lastReplaced, source
+}
+
 /// One Parts list row, resolved for display: the raw part plus the
 /// system name and source-document filename behind its ids. A nil
 /// `sourceName` next to a non-nil `part.documentId` means the source
@@ -28,6 +39,27 @@ struct PartRow: Identifiable, Hashable {
     /// a nil here honestly means "no confirmed work lists this number",
     /// not "this part was never replaced".
     let lastReplaced: Date?
+
+    // Sort keys for the sortable headers (see `PartSortColumn`): the
+    // table's `value:` columns need plain non-optional key paths (the
+    // optional-field overloads are beyond the compiler's inference
+    // here), so blanks and unknown dates collapse to a key that always
+    // sorts last. The key paths exist only to tell the table WHICH
+    // column was clicked — the VM's own comparison below is what
+    // actually orders the rows, keeping blanks and unknown dates last
+    // in both directions.
+    static let sortKeySentinel = "\u{FFFF}"
+    var partNumberSortKey: String { sortKey(part.partNumber) }
+    var nameSortKey: String { sortKey(part.name) }
+    var categorySortKey: String { sortKey(part.category) }
+    var systemSortKey: String { sortKey(systemName) }
+    var sourceSortKey: String { sortKey(sourceName) }
+    var lastReplacedSortKey: Date { lastReplaced ?? .distantFuture }
+
+    private func sortKey(_ raw: String?) -> String {
+        let trimmed = raw?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return trimmed.isEmpty ? Self.sortKeySentinel : trimmed
+    }
 }
 
 /// View-model behind the Parts pane: the selected vessel's parts index
@@ -91,6 +123,13 @@ final class PartsViewModel {
 
     var searchText = ""
     var categoryFilter: PartsCategoryFilter = .all
+    /// The Parts table's sort control (sortable-columns wave): the one
+    /// `[KeyPathComparator<PartRow>]` entry the last header click wrote,
+    /// empty for the default order (category-first, missing part numbers
+    /// last). Lives only while the pane is open — the database never
+    /// stores a sort. Single column by design: the view trims the
+    /// binding to the latest click.
+    var sortState: [KeyPathComparator<PartRow>] = []
 
     init(
         parts: PartsRepo,
@@ -220,27 +259,30 @@ final class PartsViewModel {
 
     // MARK: - Search online
 
-    /// DuckDuckGo search URL for one part: its part number when it has
-    /// one, otherwise its description plus a plain boat word (a bare
-    /// "impeller" finds car parts). Nil when neither field is usable —
-    /// nothing honest to search for. Encoding goes through
-    /// `URLComponents.queryItems`, so spaces, `&`, `#` all arrive safe.
+    /// DuckDuckGo search URL for one part: "<part number> <name>
+    /// <fitment>" — whatever the owner's row actually says about what
+    /// to look for, skipping whatever is blank; a bare description with
+    /// no number picks up a plain boat word (a lone "impeller" finds
+    /// car parts). Nil when nothing is usable — nothing honest to
+    /// search for. Encoding goes through `URLComponents.queryItems`,
+    /// so spaces, `&`, `#` all arrive safe.
     static func onlineSearchURL(for part: PartRef) -> URL? {
-        let number = part.partNumber?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        let name = part.name?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        let query: String
-        if !number.isEmpty {
-            query = number
-        } else if !name.isEmpty {
-            query = name + " boat"
-        } else {
-            return nil
+        func trimmed(_ raw: String?) -> String {
+            raw?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         }
+        let number = trimmed(part.partNumber)
+        let name = trimmed(part.name)
+        let fitment = trimmed(part.fitment)
+        var pieces: [String] = []
+        if !number.isEmpty { pieces.append(number) }
+        if !name.isEmpty { pieces.append(number.isEmpty ? name + " boat" : name) }
+        if !fitment.isEmpty, pieces.last != fitment { pieces.append(fitment) }
+        guard !pieces.isEmpty else { return nil }
         var components = URLComponents()
         components.scheme = "https"
         components.host = "duckduckgo.com"
         components.path = "/"
-        components.queryItems = [URLQueryItem(name: "q", value: query)]
+        components.queryItems = [URLQueryItem(name: "q", value: pieces.joined(separator: " "))]
         return components.url
     }
 
@@ -391,9 +433,14 @@ final class PartsViewModel {
 
     // MARK: - Filtered, sorted rows (table content)
 
-    /// Search + category filter applied, then the list order: category
-    /// A→Z case-insensitively (Uncategorized last), then part number
-    /// A→Z with parts that have no number last, then id for stability.
+    /// Rows in the order the table should show them: the header-click
+    /// sort when there is one (each column's own comparator, blanks and
+    /// unknown dates last in BOTH directions), the default category order
+    /// underneath it as the tie-breaker, and the plain default order
+    /// whenever no recognised column is selected. The default order is
+    /// category A→Z case-insensitively (Uncategorized last), then part
+    /// number A→Z with parts that have no number last, then id for
+    /// stability.
     var filteredRows: [PartRow] {
         var rows = allParts.map(partRow(for:))
         switch categoryFilter {
@@ -413,7 +460,7 @@ final class PartsViewModel {
                     || (row.part.name?.lowercased().contains(needle) ?? false)
             }
         }
-        return sorted(rows)
+        return applyActiveSort(rows)
     }
 
     var filtersActive: Bool { !searchText.trimmed.isEmpty || categoryFilter != .all }
@@ -446,30 +493,130 @@ final class PartsViewModel {
     }
 
     private func sorted(_ rows: [PartRow]) -> [PartRow] {
-        rows.sorted { a, b in
-            switch (Self.categoryKey(a.part.category), Self.categoryKey(b.part.category)) {
-            case (.some(let x), .some(let y)):
-                let order = x.localizedCaseInsensitiveCompare(y)
-                if order != .orderedSame { return order == .orderedAscending }
-            case (.some, nil):
-                return true // categorized before uncategorized
-            case (nil, .some):
-                return false
-            case (nil, nil):
-                break
+        rows.sorted { Self.defaultComesBefore($0, $1) }
+    }
+
+    /// The header-click order applied on top of the default one. The
+    /// selected column is recognised by exact comparator equality (see
+    /// `PartSortColumn`); anything unrecognised keeps the default order
+    /// rather than guessing. Equal under the chosen column, the default
+    /// order breaks the tie, so the result is always deterministic.
+    private func applyActiveSort(_ rows: [PartRow]) -> [PartRow] {
+        guard let active = Self.activeSort(sortState) else { return sorted(rows) }
+        return rows.sorted { a, b in
+            let order = Self.compare(a, b, column: active.column, ascending: active.ascending)
+            if order != .orderedSame { return order == .orderedAscending }
+            return Self.defaultComesBefore(a, b)
+        }
+    }
+
+    /// Default order as a plain `<` (total: the id tie-break never ties).
+    private static func defaultComesBefore(_ a: PartRow, _ b: PartRow) -> Bool {
+        switch (Self.categoryKey(a.part.category), Self.categoryKey(b.part.category)) {
+        case (.some(let x), .some(let y)):
+            let order = x.localizedCaseInsensitiveCompare(y)
+            if order != .orderedSame { return order == .orderedAscending }
+        case (.some, nil):
+            return true // categorized before uncategorized
+        case (nil, .some):
+            return false
+        case (nil, nil):
+            break
+        }
+        switch (a.part.partNumber, b.part.partNumber) {
+        case (.some(let x), .some(let y)):
+            let order = x.localizedCaseInsensitiveCompare(y)
+            if order != .orderedSame { return order == .orderedAscending }
+        case (.some, nil):
+            return true // a part without a number sorts last
+        case (nil, .some):
+            return false
+        case (nil, nil):
+            break
+        }
+        return a.id.uuidString < b.id.uuidString
+    }
+
+    /// Which column+direction the sort binding asks for: the latest
+    /// entry compared against candidates built through the very
+    /// initializer the table's `value:` columns use (a
+    /// `KeyPathComparator` is only equal to one built the same way, so
+    /// this is the honest recognition path; anything else reads as
+    /// "no header-click sort").
+    static func activeSort(
+        _ state: [KeyPathComparator<PartRow>]
+    ) -> (column: PartSortColumn, ascending: Bool)? {
+        guard let last = state.last else { return nil }
+        for order in [SortOrder.forward, .reverse] {
+            for column in PartSortColumn.allCases
+            where candidates(for: column, order: order).contains(last) {
+                return (column, order == .forward)
             }
-            switch (a.part.partNumber, b.part.partNumber) {
+        }
+        return nil
+    }
+
+    private static func candidates(
+        for column: PartSortColumn, order: SortOrder
+    ) -> [KeyPathComparator<PartRow>] {
+        switch column {
+        case .partNumber: return [KeyPathComparator(\PartRow.partNumberSortKey, order: order)]
+        case .name: return [KeyPathComparator(\PartRow.nameSortKey, order: order)]
+        case .category: return [KeyPathComparator(\PartRow.categorySortKey, order: order)]
+        case .system: return [KeyPathComparator(\PartRow.systemSortKey, order: order)]
+        case .lastReplaced: return [KeyPathComparator(\PartRow.lastReplacedSortKey, order: order)]
+        case .source: return [KeyPathComparator(\PartRow.sourceSortKey, order: order)]
+        }
+    }
+
+    /// One column's own comparison, as the owner reads the column.
+    /// Text columns compare like the rest of the pane does — case- and
+    /// accent-insensitively — and blanks sort last in BOTH directions:
+    /// an owner flipping to "worst first" still shouldn't have to scroll
+    /// past the parts Keelog knows nothing about to find real answers.
+    /// Same rule for `lastReplaced`: an unknown date is never a date.
+    static func compare(
+        _ a: PartRow, _ b: PartRow, column: PartSortColumn, ascending: Bool
+    ) -> ComparisonResult {
+        switch column {
+        case .partNumber: return compareText(a.part.partNumber, b.part.partNumber, ascending: ascending)
+        case .name: return compareText(a.part.name, b.part.name, ascending: ascending)
+        case .category: return compareText(a.part.category, b.part.category, ascending: ascending)
+        case .system: return compareText(a.systemName, b.systemName, ascending: ascending)
+        case .source: return compareText(a.sourceName, b.sourceName, ascending: ascending)
+        case .lastReplaced:
+            switch (a.lastReplaced, b.lastReplaced) {
+            case (nil, nil): return .orderedSame
+            case (nil, .some): return .orderedDescending
+            case (.some, nil): return .orderedAscending
             case (.some(let x), .some(let y)):
-                let order = x.localizedCaseInsensitiveCompare(y)
-                if order != .orderedSame { return order == .orderedAscending }
-            case (.some, nil):
-                return true // a part without a number sorts last
-            case (nil, .some):
-                return false
-            case (nil, nil):
-                break
+                let order = x.compare(y)
+                return ascending ? order : reverse(order)
             }
-            return a.id.uuidString < b.id.uuidString
+        }
+    }
+
+    static func compareText(_ a: String?, _ b: String?, ascending: Bool) -> ComparisonResult {
+        func blank(_ raw: String?) -> String? {
+            guard let raw else { return nil }
+            let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            return trimmed.isEmpty ? nil : trimmed
+        }
+        switch (blank(a), blank(b)) {
+        case (nil, nil): return .orderedSame
+        case (nil, .some): return .orderedDescending
+        case (.some, nil): return .orderedAscending
+        case (.some(let x), .some(let y)):
+            let order = x.localizedCaseInsensitiveCompare(y)
+            return ascending ? order : reverse(order)
+        }
+    }
+
+    private static func reverse(_ order: ComparisonResult) -> ComparisonResult {
+        switch order {
+        case .orderedAscending: return .orderedDescending
+        case .orderedDescending: return .orderedAscending
+        case .orderedSame: return .orderedSame
         }
     }
 }

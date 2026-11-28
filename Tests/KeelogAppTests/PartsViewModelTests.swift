@@ -416,21 +416,153 @@ struct PartsOnlineSearchURLTests {
         return components.queryItems?.first { $0.name == "q" }?.value
     }
 
-    @Test("part number preferred; description + boat word otherwise; encoding round-trips")
+    @Test("number + name + fitment compose; encoding round-trips")
     func buildsHonestURL() throws {
         let numbered = PartRef(vesselId: UUID(), partNumber: "18 47&85/#x", name: "Oil filter")
         let url = PartsViewModel.onlineSearchURL(for: numbered)
         #expect(url?.scheme == "https")
         #expect(url?.host == "duckduckgo.com")
-        #expect(queryValue(url) == "18 47&85/#x") // queryItems percent-encode, read-back decodes
+        // queryItems percent-encode, read-back decodes; the description
+        // rides along next to the number now, fitment after it.
+        #expect(queryValue(url) == "18 47&85/#x Oil filter")
+
+        let fitted = PartRef(
+            vesselId: UUID(), partNumber: "18-6094", name: "Oil filter",
+            fitment: "Mercruiser 4.3 MPI"
+        )
+        #expect(queryValue(PartsViewModel.onlineSearchURL(for: fitted))
+            == "18-6094 Oil filter Mercruiser 4.3 MPI")
 
         let described = PartRef(vesselId: UUID(), name: "Zinc anode")
         #expect(queryValue(PartsViewModel.onlineSearchURL(for: described)) == "Zinc anode boat")
+        // A bare description with a fitment still keeps its boat word.
+        let describedFitted = PartRef(
+            vesselId: UUID(), name: "Zinc anode", fitment: "sea ray 280 manual"
+        )
+        #expect(queryValue(PartsViewModel.onlineSearchURL(for: describedFitted))
+            == "Zinc anode boat sea ray 280 manual")
+        // Fitment-only beats "nothing honest to search for".
+        let onlyFitment = PartRef(vesselId: UUID(), fitment: " 4.3 MPI ")
+        #expect(queryValue(PartsViewModel.onlineSearchURL(for: onlyFitment)) == "4.3 MPI")
 
         // Nothing usable to search for: no URL, menu stays disabled.
         #expect(PartsViewModel.onlineSearchURL(
             for: PartRef(vesselId: UUID(), partNumber: "  ", name: "\t")
         ) == nil)
         #expect(PartsViewModel.onlineSearchURL(for: PartRef(vesselId: UUID())) == nil)
+    }
+}
+
+// MARK: - Sortable columns
+
+@MainActor
+@Suite("Parts — table column sorting (Parts list)")
+struct PartsColumnSortTests {
+    /// Four parts: two Engine (A-1 Thermostat / Z-9 with no name), one
+    /// Hull (M-2 Zinc anode), one with neither number nor category
+    /// (the loose hose). Confirmed work dates M-2 (2024) and A-1 (2026);
+    /// Z-9 and the hose never got one.
+    private func seededSortVM(
+        _ fixture: HistoryFixture
+    ) async throws -> PartsViewModel {
+        try await seedPart(fixture, partNumber: "A-1", name: "Thermostat", category: "Engine")
+        try await seedPart(fixture, partNumber: "Z-9", name: nil, category: "Engine")
+        try await seedPart(fixture, partNumber: "M-2", name: "Zinc anode", category: "Hull")
+        try await seedPart(fixture, name: "Loose hose")
+        try await seedWork(fixture, performedOn: "2026-07-01",
+                           description: "Thermostat swap", partNumber: "A-1")
+        try await seedWork(fixture, performedOn: "2024-01-05",
+                           description: "New anode", partNumber: "M-2")
+        return try await loadedPartsVM(fixture)
+    }
+
+    @Test("no header clicked keeps the category-first default order")
+    func defaultOrderUntouched() async throws {
+        let fixture = try await makeHistoryFixture()
+        let vm = try await seededSortVM(fixture)
+        #expect(vm.sortState.isEmpty)
+        #expect(vm.filteredRows.map(\.part.partNumber) == ["A-1", "Z-9", "M-2", nil])
+    }
+
+    @Test("part number asc/desc; no-number rows stay last both ways")
+    func partNumberSort() async throws {
+        let fixture = try await makeHistoryFixture()
+        let vm = try await seededSortVM(fixture)
+        vm.sortState = [KeyPathComparator(\PartRow.partNumberSortKey, order: .forward)]
+        #expect(vm.filteredRows.map(\.part.partNumber) == ["A-1", "M-2", "Z-9", nil])
+        vm.sortState = [KeyPathComparator(\PartRow.partNumberSortKey, order: .reverse)]
+        #expect(vm.filteredRows.map(\.part.partNumber) == ["Z-9", "M-2", "A-1", nil])
+    }
+
+    @Test("description asc/desc; blank names last, comparison ignores case")
+    func descriptionSort() async throws {
+        let fixture = try await makeHistoryFixture()
+        let vm = try await seededSortVM(fixture)
+        vm.sortState = [KeyPathComparator(\PartRow.nameSortKey, order: .forward)]
+        #expect(vm.filteredRows.map(\.part.name) == ["Loose hose", "Thermostat", "Zinc anode", nil])
+        vm.sortState = [KeyPathComparator(\PartRow.nameSortKey, order: .reverse)]
+        #expect(vm.filteredRows.map(\.part.name) == ["Zinc anode", "Thermostat", "Loose hose", nil])
+    }
+
+    @Test("category flips on the second click; uncategorized last both ways")
+    func categorySort() async throws {
+        let fixture = try await makeHistoryFixture()
+        let vm = try await seededSortVM(fixture)
+        vm.sortState = [KeyPathComparator(\PartRow.categorySortKey, order: .forward)]
+        #expect(vm.filteredRows.map(\.part.partNumber) == ["A-1", "Z-9", "M-2", nil])
+        vm.sortState = [KeyPathComparator(\PartRow.categorySortKey, order: .reverse)]
+        #expect(vm.filteredRows.map(\.part.partNumber) == ["M-2", "A-1", "Z-9", nil])
+    }
+
+    @Test("last replaced asc/desc; unknown dates sit last in BOTH directions")
+    func lastReplacedSort() async throws {
+        let fixture = try await makeHistoryFixture()
+        let vm = try await seededSortVM(fixture)
+        vm.sortState = [KeyPathComparator(\PartRow.lastReplacedSortKey, order: .forward)]
+        // 2024 first, then 2026, then the two unknowns (default order
+        // between them: Engine's Z-9 before the uncategorized hose).
+        #expect(vm.filteredRows.map(\.part.partNumber) == ["M-2", "A-1", "Z-9", nil])
+        vm.sortState = [KeyPathComparator(\PartRow.lastReplacedSortKey, order: .reverse)]
+        #expect(vm.filteredRows.map(\.part.partNumber) == ["A-1", "M-2", "Z-9", nil])
+    }
+
+    @Test("the latest comparator wins: recognition, direction, unknowns")
+    func activeSortRecognition() {
+        #expect(PartsViewModel.activeSort([]) == nil)
+        let asc = PartsViewModel.activeSort(
+            [KeyPathComparator(\PartRow.categorySortKey, order: .forward)]
+        )
+        #expect(asc?.column == .category)
+        #expect(asc?.ascending == true)
+        let desc = PartsViewModel.activeSort(
+            [KeyPathComparator(\PartRow.lastReplacedSortKey, order: .reverse)]
+        )
+        #expect(desc?.column == .lastReplaced)
+        #expect(desc?.ascending == false)
+        // A stacked shift-click: the newest entry decides.
+        let stacked = PartsViewModel.activeSort([
+            KeyPathComparator(\PartRow.categorySortKey, order: .forward),
+            KeyPathComparator(\PartRow.systemSortKey, order: .reverse),
+        ])
+        #expect(stacked?.column == .system)
+        #expect(stacked?.ascending == false)
+        // A comparator for a column the table does not offer: no sort,
+        // the default order stands — never a wrong guess.
+        #expect(PartsViewModel.activeSort(
+            [KeyPathComparator(\PartRow.part.notes, order: .forward)]
+        ) == nil)
+    }
+
+    @Test("text column comparison: case-insensitive, blanks last both ways")
+    func compareTextSemantics() {
+        #expect(PartsViewModel.compareText("b", "A", ascending: true) == .orderedDescending)
+        #expect(PartsViewModel.compareText("B", "a", ascending: false) == .orderedAscending)
+        #expect(PartsViewModel.compareText("a", " a ", ascending: true) == .orderedSame)
+        // Blank/nil last in BOTH directions.
+        #expect(PartsViewModel.compareText(nil, "a", ascending: true) == .orderedDescending)
+        #expect(PartsViewModel.compareText("a", nil, ascending: true) == .orderedAscending)
+        #expect(PartsViewModel.compareText(nil, "a", ascending: false) == .orderedDescending)
+        #expect(PartsViewModel.compareText("  ", "a", ascending: false) == .orderedDescending)
+        #expect(PartsViewModel.compareText(nil, "", ascending: true) == .orderedSame)
     }
 }

@@ -54,24 +54,33 @@ public struct PartEnrichEnvelope: Codable, Sendable, Equatable {
 // MARK: - Prompts (versioned like InvoicePrompts / ManualPrompts)
 
 /// Part web research prompts + version lines. Each surface keeps its own
-/// version string (`part-offers.v1`, `part-enrich.v1`) — an offers-prompt
+/// version string (`part-offers.vN`, `part-enrich.vN`) — an offers-prompt
 /// edit must not invalidate enrichment recordings and vice versa.
 public enum PartPrompts {
     /// Bump on ANY offers-prompt/schema-text change (docs/04 §5.3).
-    public static let offersPromptVersion = "part-offers.v1"
-    /// Bump on ANY enrichment-prompt/schema-text change.
-    public static let enrichPromptVersion = "part-enrich.v1"
+    /// v3: the part line gained a `fits …` context piece (SchemaV7
+    /// `fitment`), so both offers surfaces changed together — the
+    /// provider-side v1 and the fetched-pages v2 wording move as one.
+    public static let offersPromptVersion = "part-offers.v3"
+    /// Bump on ANY enrichment-prompt/schema-text change. v3: same
+    /// `fits …` context piece as offers.
+    public static let enrichPromptVersion = "part-enrich.v3"
     /// v2: the helper can't search — Keelog fetched the pages and the
-    /// instructions say "report only what these pages show". Its own
-    /// version line so the provider-side v1 recordings stay byte-stable.
-    public static let offersWebReadPromptVersion = "part-offers.v2"
-    /// v2: same split as offers — written-from-fetched-pages wording.
-    public static let enrichWebReadPromptVersion = "part-enrich.v2"
+    /// instructions say "report only what these pages show". v3: shared
+    /// `fits …` context piece, bumped together with the provider line.
+    public static let offersWebReadPromptVersion = "part-offers.v3"
+    /// Same split as offers — written-from-fetched-pages wording,
+    /// shared `fits …` context piece since v3.
+    public static let enrichWebReadPromptVersion = "part-enrich.v3"
 
-    /// "Part: \"Water pump impeller\" (number 18-6342; shelf: Engine;
-    /// system: Port engine)" — the pieces the owner's parts row has.
+    /// "Part: [name \"Water pump impeller\"; number 18-6342; shelf:
+    /// Engine; system: Port engine; fits Mercruiser 4.3 MPI]" — the
+    /// pieces the owner's parts row has. The `fits` piece (SchemaV7)
+    /// says what the part belongs to in the owner's own words, and is
+    /// only ever the stored `fitment` text — never an invention.
     static func partLine(
-        name: String?, number: String?, category: String?, systemName: String?
+        name: String?, number: String?, category: String?,
+        systemName: String?, fitment: String?
     ) -> String {
         func piece(_ label: String, _ value: String?) -> String? {
             let trimmed = value?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
@@ -82,6 +91,7 @@ public enum PartPrompts {
         if let number = piece("number", number) { pieces.append(number) }
         if let category = piece("shelf", category) { pieces.append(category) }
         if let systemName = piece("system", systemName) { pieces.append(systemName) }
+        if let fitment = piece("fits", fitment) { pieces.append(fitment) }
         return "Part: [\(pieces.isEmpty ? "unspecified" : pieces.joined(separator: "; "))]"
     }
 
@@ -92,12 +102,12 @@ public enum PartPrompts {
 
     public static func offersSystemPrompt(
         name: String?, number: String?, category: String?,
-        systemName: String?, vesselName: String?
+        systemName: String?, vesselName: String?, fitment: String?
     ) -> String {
         """
         You find current retail offers for ONE exact boat part (\(offersPromptVersion)) \
         for Keelog, a maintenance logbook. \(boatLine(vesselName))\
-        \(partLine(name: name, number: number, category: category, systemName: systemName))
+        \(partLine(name: name, number: number, category: category, systemName: systemName, fitment: fitment))
         Rules:
         - Search the web for current retail listings that match this exact part. \
         When the part has a number, the number wins over any name.
@@ -121,14 +131,14 @@ public enum PartPrompts {
 
     public static func enrichSystemPrompt(
         name: String?, number: String?, category: String?,
-        systemName: String?, vesselName: String?
+        systemName: String?, vesselName: String?, fitment: String?
     ) -> String {
         let boat = vesselName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         return """
         You write ONE short plain-language description of a boat part for its \
         owner (\(enrichPromptVersion)). Keelog is a maintenance logbook. \
         \(boatLine(vesselName))\
-        \(partLine(name: name, number: number, category: category, systemName: systemName))
+        \(partLine(name: name, number: number, category: category, systemName: systemName, fitment: fitment))
         Rules:
         - Look the part up on the web so the answer matches THIS part, then write \
         in an owner's-manual voice: what this part is, where it usually lives on \
@@ -156,12 +166,12 @@ public enum PartPrompts {
     /// offer is the material appended to the user turn.
     public static func offersWebReadSystemPrompt(
         name: String?, number: String?, category: String?,
-        systemName: String?, vesselName: String?
+        systemName: String?, vesselName: String?, fitment: String?
     ) -> String {
         """
         You find current retail offers for ONE exact boat part (\(offersWebReadPromptVersion)) \
         for Keelog, a maintenance logbook. \(boatLine(vesselName))\
-        \(partLine(name: name, number: number, category: category, systemName: systemName))
+        \(partLine(name: name, number: number, category: category, systemName: systemName, fitment: fitment))
         Keelog searched the web itself and fetched the pages pasted below — \
         you cannot browse and must not pretend to.
         Rules:
@@ -182,14 +192,14 @@ public enum PartPrompts {
     /// the description in the fetched pages, or say so plainly.
     public static func enrichWebReadSystemPrompt(
         name: String?, number: String?, category: String?,
-        systemName: String?, vesselName: String?
+        systemName: String?, vesselName: String?, fitment: String?
     ) -> String {
         let boat = vesselName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         return """
         You write ONE short plain-language description of a boat part for its \
         owner (\(enrichWebReadPromptVersion)). Keelog is a maintenance logbook. \
         \(boatLine(vesselName))\
-        \(partLine(name: name, number: number, category: category, systemName: systemName))
+        \(partLine(name: name, number: number, category: category, systemName: systemName, fitment: fitment))
         Keelog searched the web itself and fetched the pages pasted below — \
         you cannot browse and must not pretend to.
         Rules:
@@ -312,7 +322,8 @@ public struct PartResearch: Sendable {
             request = ChatRequest(
                 system: PartPrompts.offersSystemPrompt(
                     name: part.name, number: part.partNumber,
-                    category: part.category, systemName: systemName, vesselName: vesselName
+                    category: part.category, systemName: systemName,
+                    vesselName: vesselName, fitment: part.fitment
                 ),
                 messages: [ChatMessage(
                     role: .user,
@@ -328,7 +339,8 @@ public struct PartResearch: Sendable {
             let findings = await webLookup.lookUp(
                 query: Self.lookupQuery(
                     name: part.name, number: part.partNumber,
-                    systemName: systemName, vesselName: vesselName
+                    systemName: systemName, vesselName: vesselName,
+                    fitment: part.fitment
                 )
             )
             guard !findings.isEmpty else {
@@ -338,7 +350,8 @@ public struct PartResearch: Sendable {
             request = ChatRequest(
                 system: PartPrompts.offersWebReadSystemPrompt(
                     name: part.name, number: part.partNumber,
-                    category: part.category, systemName: systemName, vesselName: vesselName
+                    category: part.category, systemName: systemName,
+                    vesselName: vesselName, fitment: part.fitment
                 ),
                 messages: [ChatMessage(
                     role: .user,
@@ -403,13 +416,15 @@ public struct PartResearch: Sendable {
         return .stored(offers)
     }
 
-    /// The search query Keelog types for itself: the part number wins
-    /// over the name (matching the prompt's own rule); a bare name gets
-    /// a boat qualifier so "impeller" doesn't find car parts; vessel and
-    /// system words sharpen it. Bounded so a chatty shelf label can't
-    /// bloat the search URL.
+    /// The search query Keelog types for itself: "<part number> <name>
+    /// <fitment>" — everything the owner's parts row actually says about
+    /// what to look for, skipping whatever is blank. A name without a
+    /// number gets a boat qualifier so "impeller" doesn't find car
+    /// parts; vessel and system words sharpen it further. Bounded so a
+    /// chatty shelf label can't bloat the search URL.
     static func lookupQuery(
-        name: String?, number: String?, systemName: String?, vesselName: String?
+        name: String?, number: String?, systemName: String?, vesselName: String?,
+        fitment: String? = nil
     ) -> String {
         func trimmed(_ raw: String?) -> String {
             raw?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
@@ -417,11 +432,10 @@ public struct PartResearch: Sendable {
         let num = trimmed(number)
         let nm = trimmed(name)
         var pieces: [String] = []
-        if !num.isEmpty {
-            pieces.append(num)
-        } else if !nm.isEmpty {
-            pieces.append(nm + " boat part")
-        }
+        if !num.isEmpty { pieces.append(num) }
+        if !nm.isEmpty { pieces.append(num.isEmpty ? nm + " boat part" : nm) }
+        let fit = trimmed(fitment)
+        if !fit.isEmpty { pieces.append(fit) }
         let system = trimmed(systemName)
         if !system.isEmpty { pieces.append(system) }
         let vessel = trimmed(vesselName)
@@ -555,7 +569,8 @@ public struct PartEnrichPipeline: Sendable {
             request = ChatRequest(
                 system: PartPrompts.enrichSystemPrompt(
                     name: part.name, number: part.partNumber,
-                    category: part.category, systemName: nil, vesselName: vessel?.name
+                    category: part.category, systemName: nil, vesselName: vessel?.name,
+                    fitment: part.fitment
                 ),
                 messages: [ChatMessage(
                     role: .user,
@@ -571,7 +586,8 @@ public struct PartEnrichPipeline: Sendable {
             let findings = await webLookup.lookUp(
                 query: PartResearch.lookupQuery(
                     name: part.name, number: part.partNumber,
-                    systemName: nil, vesselName: vessel?.name
+                    systemName: nil, vesselName: vessel?.name,
+                    fitment: part.fitment
                 )
             )
             guard !findings.isEmpty else {
@@ -581,7 +597,8 @@ public struct PartEnrichPipeline: Sendable {
             request = ChatRequest(
                 system: PartPrompts.enrichWebReadSystemPrompt(
                     name: part.name, number: part.partNumber,
-                    category: part.category, systemName: nil, vesselName: vessel?.name
+                    category: part.category, systemName: nil, vesselName: vessel?.name,
+                    fitment: part.fitment
                 ),
                 messages: [ChatMessage(
                     role: .user,

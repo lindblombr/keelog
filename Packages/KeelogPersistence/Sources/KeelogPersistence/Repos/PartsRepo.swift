@@ -9,20 +9,21 @@ public struct PartsRepo: Sendable {
 
     private static let columns =
         "id, vessel_id, document_id, part_number, name, system_id, provenance, category,"
-            + " notes, notes_draft, offers_json, offers_at"
+            + " notes, notes_draft, offers_json, offers_at, fitment, parts_group"
 
     @discardableResult
     public func insert(_ part: PartRef) async throws -> PartRef {
         try await db.run(
             "INSERT INTO parts_index(id, vessel_id, document_id, part_number, name, system_id,"
-                + " provenance, category, notes, notes_draft, offers_json, offers_at)"
-                + " VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);",
+                + " provenance, category, notes, notes_draft, offers_json, offers_at, fitment,"
+                + " parts_group) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);",
             params: [
                 part.id.uuidString, part.vesselId.uuidString, part.documentId?.uuidString,
                 part.partNumber, part.name, part.systemId?.uuidString,
                 try StoredJSON.encodeProvenance(part.provenance), part.category,
                 part.notes, part.notesDraft, part.offersJSON,
                 part.offersAt.map(KeelogDate.formatDateTime),
+                part.fitment, part.partsGroup,
             ]
         )
         return part
@@ -31,14 +32,16 @@ public struct PartsRepo: Sendable {
     /// Full-row update keyed on `id`; false when the row is gone
     /// (mirrors `DocumentRepo.update`). Every stored column is rewritten
     /// from the passed value, the storage-local ones (`category`, the
-    /// SchemaV6 notes/offers columns) included — they are absent from the
-    /// interchange JSON but must persist like the rest.
+    /// SchemaV6 notes/offers columns, the SchemaV7 fitment/group
+    /// columns) included — they are absent from the interchange JSON but
+    /// must persist like the rest.
     @discardableResult
     public func update(_ part: PartRef) async throws -> Bool {
         return try await db.runReturningChanges(
             "UPDATE parts_index SET vessel_id = ?, document_id = ?, part_number = ?,"
                 + " name = ?, system_id = ?, provenance = ?, category = ?, notes = ?,"
-                + " notes_draft = ?, offers_json = ?, offers_at = ? WHERE id = ?;",
+                + " notes_draft = ?, offers_json = ?, offers_at = ?, fitment = ?,"
+                + " parts_group = ? WHERE id = ?;",
             params: [
                 part.vesselId.uuidString, part.documentId?.uuidString, part.partNumber,
                 part.name, part.systemId?.uuidString,
@@ -46,6 +49,7 @@ public struct PartsRepo: Sendable {
                 part.category,
                 part.notes, part.notesDraft, part.offersJSON,
                 part.offersAt.map(KeelogDate.formatDateTime),
+                part.fitment, part.partsGroup,
                 part.id.uuidString,
             ]
         ) > 0
@@ -122,7 +126,9 @@ public struct PartsRepo: Sendable {
             notes: try row.optionalText("notes", rowID: rowID),
             notesDraft: try row.optionalText("notes_draft", rowID: rowID),
             offersJSON: try row.optionalText("offers_json", rowID: rowID),
-            offersAt: try row.optionalDateTime("offers_at", rowID: rowID)
+            offersAt: try row.optionalDateTime("offers_at", rowID: rowID),
+            fitment: try row.optionalText("fitment", rowID: rowID),
+            partsGroup: try row.optionalText("parts_group", rowID: rowID)
         )
     }
 }

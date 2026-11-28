@@ -242,8 +242,8 @@ struct PartCallLogTests {
         let tape = ActivityStore()
 
         for (purpose, version) in [
-            (CallRecordingClient.Purpose.partOffers, "part-offers.v1"),
-            (CallRecordingClient.Purpose.partEnrich, "part-enrich.v1"),
+            (CallRecordingClient.Purpose.partOffers, "part-offers.v3"),
+            (CallRecordingClient.Purpose.partEnrich, "part-enrich.v3"),
         ] {
             let client = CallRecordingClient(
                 inner: OKClient(), purpose: purpose,

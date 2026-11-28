@@ -6,12 +6,15 @@ import KeelogDomain
 /// versioned like `InvoicePrompts`). `promptVersion` is stored inside
 /// `documents.raw_extraction` with every payload (§12 / docs/04 §5.3), and
 /// the manual stub recordings are regenerated from these exact strings
-/// (`Packages/KeelogEvalKit/scripts/make_manual_stub_recordings.swift`),
+/// (`swift run --package-path Packages/KeelogEvalKit keelog-manual-recordings`),
 /// so a prompt edit without regeneration shows up as a loud fixture miss.
 public enum ManualPrompts {
     /// Bump on ANY prompt/schema-text change (docs/04 §5.3).
     /// v2: parts gained a plain `category` shelf label.
-    public static let promptVersion = "manual-learn.v2"
+    /// v3: exploded-view group/section header lines are never parts —
+    /// each part instead carries an optional `group` naming its
+    /// enclosing section (schema v7's `parts_group`).
+    public static let promptVersion = "manual-learn.v3"
     /// v2: optional variant-scoping line for manuals scoped to one product.
     public static let lookupPromptVersion = "schedule-lookup.v2"
     /// Variant-scope preliminary check (the Learn sheet's coverage probe).
@@ -49,6 +52,12 @@ public enum ManualPrompts {
         plus category: one short plain shelf label for where the part lives — \
         e.g. \(partCategoryExamples). Prefer one of those labels; if none \
         fits, use another short plain word (never a sentence).
+        - Exploded-view manuals print GROUP/SECTION header lines (for \
+        example "Group 1 — Cylinder and Crank Case Group"). Those headers \
+        are NOT parts — never emit one as a part. Instead give every part \
+        listed under such a header a group: the enclosing group/section \
+        title exactly as the manual prints it; null when the part is not \
+        listed under one.
         Output ONLY the complete JSON document matching the schema — no prose, no fences.
         """
     }

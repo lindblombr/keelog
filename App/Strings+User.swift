@@ -637,17 +637,17 @@ enum UserCopy {
     /// self-describing ("what instructions went out?") without ever
     /// storing the instructions themselves (design FR-8).
     static let systemSummaryPartOffers =
-        "Keelog’s standing instructions for finding current offers for a part online (part-offers.v1)."
+        "Keelog’s standing instructions for finding current offers for a part online (part-offers.v3)."
     static let systemSummaryPartEnrich =
-        "Keelog’s standing instructions for writing a plain-language part description (part-enrich.v1)."
+        "Keelog’s standing instructions for writing a plain-language part description (part-enrich.v3)."
     /// The fallback path (helper can't search): the call log says so in
     /// plain words, with Keelog's own lookup line and the v2 token —
     /// the Activity Log then shows the difference from a searching helper.
     static func systemSummaryPartOffersWebRead(_ lookup: String) -> String {
-        "Keelog looked up web pages itself (\(lookup)) and the helper only read what Keelog fetched (part-offers.v2)."
+        "Keelog looked up web pages itself (\(lookup)) and the helper only read what Keelog fetched (part-offers.v3)."
     }
     static func systemSummaryPartEnrichWebRead(_ lookup: String) -> String {
-        "Keelog looked up web pages itself (\(lookup)) and the helper only read what Keelog fetched (part-enrich.v2)."
+        "Keelog looked up web pages itself (\(lookup)) and the helper only read what Keelog fetched (part-enrich.v3)."
     }
     static let systemSummaryInvoice =
         "Keelog’s standing instructions for turning an invoice into a work list."

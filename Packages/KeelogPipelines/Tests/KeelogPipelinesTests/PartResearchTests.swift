@@ -76,7 +76,7 @@ struct PartResearchTests {
         let requests = await replay.chatCalls()
         #expect(requests.count == 1)
         #expect(requests[0].webSearch == true)
-        #expect(requests[0].system?.contains("part-offers.v1") == true)
+        #expect(requests[0].system?.contains("part-offers.v3") == true)
     }
 
     @Test("no web search on the endpoint: Keelog browses itself, offers still stored")
@@ -108,7 +108,7 @@ struct PartResearchTests {
         #expect(requests.count == 1)
         // The helper was NOT asked to search — it read what Keelog fetched.
         #expect(requests[0].webSearch == false)
-        #expect(requests[0].system?.contains("part-offers.v2") == true)
+        #expect(requests[0].system?.contains("part-offers.v3") == true)
         #expect(requests[0].webLookupSummary == "looked up on the web · 3 pages read")
         let userText = requests[0].messages.first?.text ?? ""
         #expect(userText.contains("Latest pages found for this part"))
@@ -223,7 +223,7 @@ struct PartResearchTests {
         let requests = await replay.chatCalls()
         #expect(requests.count == 1)
         #expect(requests[0].webSearch == true)
-        #expect(requests[0].system?.contains("part-enrich.v1") == true)
+        #expect(requests[0].system?.contains("part-enrich.v3") == true)
         #expect(requests[0].system?.contains("Feador 36") == true)
     }
 
@@ -273,7 +273,7 @@ struct PartResearchTests {
         let requests = await replay.chatCalls()
         #expect(requests.count == 1)
         #expect(requests[0].webSearch == false)
-        #expect(requests[0].system?.contains("part-enrich.v2") == true)
+        #expect(requests[0].system?.contains("part-enrich.v3") == true)
         #expect(requests[0].system?.contains("Feador 36") == true)
         #expect(requests[0].webLookupSummary == "looked up on the web · 3 pages read")
         #expect(requests[0].messages.first?.text.contains("Latest pages found for this part") == true)

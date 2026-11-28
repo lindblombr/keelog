@@ -404,6 +404,14 @@ public struct ManualLearningPipeline: Sendable {
                 $0.partNumber?.lowercased()
             }
         )
+        // v7: one fitment stamp for every part this manual teaches —
+        // composed ONLY from text the owner already has: the boat row's
+        // make/model words, then the Learn-sheet variant label if one
+        // was picked, else the manual's own filename (SchemaV7 rule).
+        let fitment = Self.composedFitment(
+            make: vessel?.make, model: vessel?.model,
+            variantScope: variantScope, filename: document.filename
+        )
 
         let pageCount = reading.pageCount
         await context.progress(done: 0, of: pageCount, detail: ManualCopy.learning)
@@ -435,6 +443,11 @@ public struct ManualLearningPipeline: Sendable {
                 try await fail(documentID, InvoiceExtractionPipeline.userCopy(for: error), raw: lastRaw)
             }
             lastRaw = await recorder.raw(forSchemaNamed: MaintenanceChunkSchema.schema.name)
+            // Group titles this chunk knows about — used below to drop
+            // a header line the reader still emitted as a "part".
+            let chunkGroupTitles = Set(envelope.parts.compactMap {
+                Self.trimmedNonEmpty($0.group)?.lowercased()
+            })
 
             // Quote verification source: this chunk's normalized text plus
             // per-page hayboxes for the cited page (FR-6).
@@ -489,6 +502,18 @@ public struct ManualLearningPipeline: Sendable {
             }
             for part in envelope.parts {
                 let number = part.partNumber.trimmingCharacters(in: .whitespaces)
+                let group = Self.trimmedNonEmpty(part.group)
+                // Belt for the prompt's group-header rule: an entry that
+                // only reprints a group/section title (its own enclosing
+                // title, or another part's) is an exploded-view header
+                // resurfacing as a part — dropped here; the title belongs
+                // on each part below it as `parts_group`, not on its own.
+                let title = Self.trimmedNonEmpty(part.name)
+                if let title {
+                    let lowered = title.lowercased()
+                    if lowered == group?.lowercased() ?? "\u{0}"
+                        || chunkGroupTitles.contains(lowered) { continue }
+                }
                 guard !number.isEmpty, !existingPartNumbers.contains(number.lowercased()) else { continue }
                 existingPartNumbers.insert(number.lowercased())
                 _ = try await deps.parts.insert(PartRef(
@@ -498,7 +523,9 @@ public struct ManualLearningPipeline: Sendable {
                     name: part.name,
                     systemId: SystemMatcher.resolveHourSystem(label: part.name, systems: systems)?.id,
                     provenance: Provenance(documentId: documentID, page: part.page, quote: part.name),
-                    category: Self.trimmedNonEmpty(part.category)
+                    category: Self.trimmedNonEmpty(part.category),
+                    fitment: fitment,
+                    partsGroup: group
                 ))
             }
 
@@ -628,6 +655,45 @@ public struct ManualLearningPipeline: Sendable {
         return trimmed.isEmpty ? nil : trimmed
     }
 
+    /// SchemaV7's `fitment` rule: the plain words saying what a learned
+    /// part fits, built ONLY from text the owner already has — the
+    /// boat row's make/model words, then the Learn-sheet variant label
+    /// if the owner picked one ("4.3 MPI"), else the manual's own
+    /// filename (extension dropped, underscores read as spaces).
+    /// Duplicated words are dropped; nothing is ever invented, and a
+    /// manual that teaches Keelog nothing nameable stores nil.
+    static func composedFitment(
+        make: String?, model: String?, variantScope: String?, filename: String?
+    ) -> String? {
+        var pieces: [String] = []
+        func add(_ raw: String?) {
+            guard let piece = trimmedNonEmpty(raw) else { return }
+            guard !pieces.contains(where: { $0.caseInsensitiveCompare(piece) == .orderedSame }) else { return }
+            pieces.append(piece)
+        }
+        add(make)
+        add(model)
+        if let scope = trimmedNonEmpty(variantScope) {
+            add(scope)
+        } else {
+            add(filenameStem(filename))
+        }
+        return pieces.isEmpty ? nil : pieces.joined(separator: " ")
+    }
+
+    /// "sea_ray_280_manual.pdf" → "sea ray 280 manual" — the manual's
+    /// own name in plain words, cosmetic whitespace only, no invention.
+    static func filenameStem(_ filename: String?) -> String? {
+        guard let filename else { return nil }
+        let stem = (filename as NSString).deletingPathExtension
+        let spaced = stem
+            .replacingOccurrences(of: "_", with: " ")
+            .components(separatedBy: .whitespacesAndNewlines)
+            .filter { !$0.isEmpty }
+            .joined(separator: " ")
+        return spaced.isEmpty ? nil : spaced
+    }
+
     private func fail(_ documentID: UUID, _ message: String, raw: String?) async throws -> Never {
         _ = try? await deps.documents.setStatus(id: documentID, status: .failed)
         throw JobQueue.JobFailure(message: message, rawPayload: raw)
@@ -662,10 +728,15 @@ public struct ChunkEnvelope: Codable, Sendable, Equatable {
         /// payloads from before the label existed (and any reply that
         /// leaves it out) decode unchanged — resume never fails on shape.
         public var category: String?
+        /// The enclosing exploded-view group/section title as printed
+        /// ("Group 1 — Cylinder and Crank Case Group"). Optional for the
+        /// same tolerant-decode reason as `category`: chunk payloads
+        /// recorded before the `manual-learn.v3` bump simply lack it.
+        public var group: String?
 
         enum CodingKeys: String, CodingKey {
             case partNumber = "part_number"
-            case name, page, category
+            case name, page, category, group
         }
     }
 
