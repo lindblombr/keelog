@@ -8,17 +8,17 @@ public struct PartsRepo: Sendable {
     public init(db: SQLDB) { self.db = db }
 
     private static let columns =
-        "id, vessel_id, document_id, part_number, name, system_id, provenance"
+        "id, vessel_id, document_id, part_number, name, system_id, provenance, category"
 
     @discardableResult
     public func insert(_ part: PartRef) async throws -> PartRef {
         try await db.run(
             "INSERT INTO parts_index(id, vessel_id, document_id, part_number, name, system_id,"
-                + " provenance) VALUES(?, ?, ?, ?, ?, ?, ?);",
+                + " provenance, category) VALUES(?, ?, ?, ?, ?, ?, ?, ?);",
             params: [
                 part.id.uuidString, part.vesselId.uuidString, part.documentId?.uuidString,
                 part.partNumber, part.name, part.systemId?.uuidString,
-                try StoredJSON.encodeProvenance(part.provenance),
+                try StoredJSON.encodeProvenance(part.provenance), part.category,
             ]
         )
         return part
@@ -90,7 +90,8 @@ public struct PartsRepo: Sendable {
             partNumber: try row.optionalText("part_number", rowID: rowID),
             name: try row.optionalText("name", rowID: rowID),
             systemId: try row.optionalUUID("system_id", rowID: rowID),
-            provenance: try row.optionalProvenance("provenance", rowID: rowID)
+            provenance: try row.optionalProvenance("provenance", rowID: rowID),
+            category: try row.optionalText("category", rowID: rowID)
         )
     }
 }

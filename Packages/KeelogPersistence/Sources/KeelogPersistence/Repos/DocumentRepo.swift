@@ -11,15 +11,16 @@ public struct DocumentRepo: Sendable {
 
     private static let columns =
         "id, vessel_id, kind, manual_kind, filename, mime, sha256, stored_path,"
-            + " imported_at, status, doc_class, class_basis, raw_extraction"
+            + " imported_at, status, doc_class, class_basis, raw_extraction, variant_scope"
 
     @discardableResult
     public func insert(_ document: VesselDocument) async throws -> VesselDocument {
         do {
             try await db.run(
                 "INSERT INTO documents(id, vessel_id, kind, manual_kind, filename, mime,"
-                    + " sha256, stored_path, imported_at, status, doc_class, class_basis, raw_extraction)"
-                    + " VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);",
+                    + " sha256, stored_path, imported_at, status, doc_class, class_basis, raw_extraction,"
+                    + " variant_scope)"
+                    + " VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);",
                 params: [
                     document.id.uuidString, document.vesselId?.uuidString,
                     document.kind.rawValue, document.manualKind?.rawValue,
@@ -27,7 +28,7 @@ public struct DocumentRepo: Sendable {
                     KeelogDate.formatDateTime(document.importedAt), document.status.rawValue,
                     document.docClass?.rawValue,
                     try StoredJSON.encodeProvenance(document.classBasis),
-                    document.rawExtraction,
+                    document.rawExtraction, document.variantScope,
                 ]
             )
         } catch let failure as SQLDB.Failure where failure.isUniqueViolation {
@@ -42,7 +43,7 @@ public struct DocumentRepo: Sendable {
         return try await db.runReturningChanges(
             "UPDATE documents SET vessel_id = ?, kind = ?, manual_kind = ?, filename = ?,"
                 + " mime = ?, sha256 = ?, stored_path = ?, imported_at = ?, status = ?,"
-                + " doc_class = ?, class_basis = ?, raw_extraction = ? WHERE id = ?;",
+                + " doc_class = ?, class_basis = ?, raw_extraction = ?, variant_scope = ? WHERE id = ?;",
             params: [
                 document.vesselId?.uuidString, document.kind.rawValue,
                 document.manualKind?.rawValue, document.filename, document.mime,
@@ -51,6 +52,7 @@ public struct DocumentRepo: Sendable {
                 document.docClass?.rawValue,
                 try StoredJSON.encodeProvenance(document.classBasis),
                 document.rawExtraction,
+                document.variantScope,
                 document.id.uuidString,
             ]
         ) > 0
@@ -196,7 +198,8 @@ public struct DocumentRepo: Sendable {
             status: try row.requireEnum("status", rowID: rowID, as: VesselDocument.DocumentStatus.self),
             docClass: try row.optionalEnum("doc_class", rowID: rowID, as: VesselDocument.DocumentClass.self),
             classBasis: try row.optionalProvenance("class_basis", rowID: rowID),
-            rawExtraction: try row.optionalText("raw_extraction", rowID: rowID)
+            rawExtraction: try row.optionalText("raw_extraction", rowID: rowID),
+            variantScope: try row.optionalText("variant_scope", rowID: rowID)
         )
     }
 }

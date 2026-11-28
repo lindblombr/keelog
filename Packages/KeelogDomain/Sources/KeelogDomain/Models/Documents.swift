@@ -60,6 +60,11 @@ public struct VesselDocument: Codable, Sendable, Identifiable, Hashable {
     /// Last raw model payload for debug/re-run (§12); JSON blob text.
     public var rawExtraction: String?
 
+    /// When the manual covers several product variants, the owner's chosen
+    /// one (SchemaV5). Storage-local: excluded from `CodingKeys` (JSON v1
+    /// stays byte-identical) and from `==`/`hash` (round-trip equality).
+    public var variantScope: String?
+
     public init(
         id: UUID = UUID(),
         vesselId: UUID? = nil,
@@ -73,7 +78,8 @@ public struct VesselDocument: Codable, Sendable, Identifiable, Hashable {
         status: DocumentStatus = .pending,
         docClass: DocumentClass? = nil,
         classBasis: Provenance? = nil,
-        rawExtraction: String? = nil
+        rawExtraction: String? = nil,
+        variantScope: String? = nil
     ) {
         self.id = id
         self.vesselId = vesselId
@@ -88,6 +94,7 @@ public struct VesselDocument: Codable, Sendable, Identifiable, Hashable {
         self.docClass = docClass
         self.classBasis = classBasis
         self.rawExtraction = rawExtraction
+        self.variantScope = variantScope
     }
 
     enum CodingKeys: String, CodingKey {
@@ -104,6 +111,33 @@ public struct VesselDocument: Codable, Sendable, Identifiable, Hashable {
         case docClass
         case classBasis
         case rawExtraction
+        // `variantScope` intentionally NOT here — see the property comment.
+    }
+
+    /// Equality/hash ignore `variantScope` (interchange round trip).
+    public static func == (lhs: VesselDocument, rhs: VesselDocument) -> Bool {
+        lhs.id == rhs.id && lhs.vesselId == rhs.vesselId && lhs.kind == rhs.kind
+            && lhs.manualKind == rhs.manualKind && lhs.filename == rhs.filename
+            && lhs.mime == rhs.mime && lhs.sha256 == rhs.sha256
+            && lhs.storedPath == rhs.storedPath && lhs.importedAt == rhs.importedAt
+            && lhs.status == rhs.status && lhs.docClass == rhs.docClass
+            && lhs.classBasis == rhs.classBasis && lhs.rawExtraction == rhs.rawExtraction
+    }
+
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(id)
+        hasher.combine(vesselId)
+        hasher.combine(kind)
+        hasher.combine(manualKind)
+        hasher.combine(filename)
+        hasher.combine(mime)
+        hasher.combine(sha256)
+        hasher.combine(storedPath)
+        hasher.combine(importedAt)
+        hasher.combine(status)
+        hasher.combine(docClass)
+        hasher.combine(classBasis)
+        hasher.combine(rawExtraction)
     }
 }
 

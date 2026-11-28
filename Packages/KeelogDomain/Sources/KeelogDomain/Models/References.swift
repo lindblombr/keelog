@@ -10,6 +10,14 @@ public struct PartRef: Codable, Sendable, Identifiable, Hashable {
     public var systemId: UUID?
     public var provenance: Provenance?
 
+    /// Plain-language shelf label ("Engine", "Hull", "Electronics",
+    /// "Batteries", …) for the Parts list (SchemaV5). Storage-local by
+    /// design: deliberately absent from `CodingKeys` (the JSON
+    /// interchange v1 stays byte-identical; v2 carries it) and from
+    /// `==`/`hash` below (an export→import round trip drops it, and the
+    /// imported copy must still count as the same part for matching).
+    public var category: String?
+
     public init(
         id: UUID = UUID(),
         vesselId: UUID,
@@ -17,7 +25,8 @@ public struct PartRef: Codable, Sendable, Identifiable, Hashable {
         partNumber: String? = nil,
         name: String? = nil,
         systemId: UUID? = nil,
-        provenance: Provenance? = nil
+        provenance: Provenance? = nil,
+        category: String? = nil
     ) {
         self.id = id
         self.vesselId = vesselId
@@ -26,6 +35,7 @@ public struct PartRef: Codable, Sendable, Identifiable, Hashable {
         self.name = name
         self.systemId = systemId
         self.provenance = provenance
+        self.category = category
     }
 
     enum CodingKeys: String, CodingKey {
@@ -36,6 +46,26 @@ public struct PartRef: Codable, Sendable, Identifiable, Hashable {
         case name
         case systemId
         case provenance
+        // `category` intentionally NOT here — see the property comment.
+    }
+
+    /// Equality/hash ignore `category` for the interchange-round-trip
+    /// reason above.
+    public static func == (lhs: PartRef, rhs: PartRef) -> Bool {
+        lhs.id == rhs.id && lhs.vesselId == rhs.vesselId
+            && lhs.documentId == rhs.documentId
+            && lhs.partNumber == rhs.partNumber && lhs.name == rhs.name
+            && lhs.systemId == rhs.systemId && lhs.provenance == rhs.provenance
+    }
+
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(id)
+        hasher.combine(vesselId)
+        hasher.combine(documentId)
+        hasher.combine(partNumber)
+        hasher.combine(name)
+        hasher.combine(systemId)
+        hasher.combine(provenance)
     }
 }
 
