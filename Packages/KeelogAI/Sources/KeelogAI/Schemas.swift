@@ -65,10 +65,11 @@ public enum InvoiceExtractionSchema {
 }
 
 /// Per-chunk manual-learning payload — field names are verbatim from
-/// architecture §7 step 3:
+/// architecture §7 step 3, plus `category` on parts (schema v5 shelf
+/// label; nullable so replies from before the bump still decode):
 /// `{maintenance:[{title, system, interval{months?,hours?,calendarMonth?},
-/// quote, page}], parts:[{part_number,name,page}]}` (optionality expressed
-/// as strict-mode nullable unions).
+/// quote, page}], parts:[{part_number,name,category?,page}]}` (optionality
+/// expressed as strict-mode nullable unions).
 public enum MaintenanceChunkSchema {
     public static let schema = JSONSchema(
         name: "maintenance_chunk",
@@ -89,8 +90,31 @@ public enum MaintenanceChunkSchema {
             ("parts", Schema.array(of: Schema.object([
                 ("part_number", Schema.string("Part number as printed")),
                 ("name", Schema.string("Part name/description")),
+                ("category", Schema.nullable(Schema.string(
+                    "Short plain shelf label, e.g. 'Engine', 'Safety'"))),
                 ("page", Schema.integer("1-based page")),
             ]), "Parts referenced by the manual")),
+        ])
+    )
+}
+
+/// Manual variant-scope check (the quick preliminary the Learn sheet runs
+/// before learning starts): does this one document cover several distinct
+/// products (engines, drives, boats) rather than exactly the reader's?
+/// `{multiVariant, variants:[string]}`. Names are camelCase here on
+/// purpose — this payload never joins an on-disk or wire contract; it is
+/// read once, answered by the owner, and the CHOICE lives in
+/// `documents.variant_scope`.
+public enum VariantScopeSchema {
+    public static let schema = JSONSchema(
+        name: "variant_scope",
+        description: "Whether one manual covers several distinct products, and which ones",
+        root: Schema.object([
+            ("multiVariant", Schema.boolean(
+                "True only when the document covers more than one specific product")),
+            ("variants", Schema.array(of: Schema.string(
+                "Plain short name of one product the document covers, as printed"),
+             "Every distinct product covered; empty when there is exactly one")),
         ])
     )
 }

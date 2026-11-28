@@ -178,8 +178,10 @@ private struct ManualRow: View {
 }
 
 /// The Learn sheet (Flow C): plain-language intro, the offline cost-estimate
-/// chip, and the FR-6 web-lookup opt-in — default OFF, plainly disclosed,
-/// greyed with a one-line explanation when the chosen helper can't search.
+/// chip, the coverage check for multi-product manuals (which engine is
+/// yours? — Start stays locked until the owner answers), and the FR-6
+/// web-lookup opt-in — default OFF, plainly disclosed, greyed with a
+/// one-line explanation when the chosen helper can't search.
 /// Tapping Start is the only thing that enqueues.
 struct ManualLearnSheet: View {
     let viewModel: ManualsViewModel
@@ -188,6 +190,27 @@ struct ManualLearnSheet: View {
 
     @Environment(\.dismiss) private var dismiss
     @State private var webLookup = false   // FR-6: default off, always
+    /// "" = nothing chosen yet, `Self.allKey` = "All of it", else the variant name.
+    @State private var scopePick = ""
+
+    private static let allKey = "\u{0}all"
+
+    private var stage: ManualsViewModel.ScopeStage? { viewModel.scopeStages[document.id] }
+    private var isCheckingCoverage: Bool {
+        if case .checking = stage { return true }
+        return false
+    }
+    /// Non-nil while the owner must choose their engine/product.
+    private var variantsToChoose: [String]? {
+        if case .choose(let variants) = stage { return variants }
+        return nil
+    }
+    private var savedScope: String? { ManualsViewModel.scrub(document.variantScope) }
+    private var startBlocked: Bool {
+        if isCheckingCoverage { return true }
+        if variantsToChoose != nil { return scopePick.isEmpty }
+        return false
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -206,6 +229,7 @@ struct ManualLearnSheet: View {
                     .background(.quaternary.opacity(0.35), in: RoundedRectangle(cornerRadius: 8))
                     .accessibilityIdentifier("learn-cost-chip")
             }
+            coverageSection
             VStack(alignment: .leading, spacing: 6) {
                 Toggle(UserCopy.webLookupToggleLabel, isOn: $webLookup)
                     .disabled(!viewModel.webSearchAvailable)
@@ -230,10 +254,14 @@ struct ManualLearnSheet: View {
                     .accessibilityIdentifier("learn-later")
                 Button(relearn ? "Re-learn now" : "Start learning") {
                     Task {
-                        await viewModel.learn(document, webLookup: webLookup, relearn: relearn)
+                        await viewModel.learn(
+                            document, webLookup: webLookup, relearn: relearn,
+                            variantScope: viewModel.effectiveScope(for: document)
+                        )
                         dismiss()
                     }
                 }
+                .disabled(startBlocked)
                 .keyboardShortcut(.defaultAction)
                 .accessibilityIdentifier("learn-start")
             }
@@ -241,5 +269,82 @@ struct ManualLearnSheet: View {
         .padding(16)
         .frame(width: 420)
         .accessibilityIdentifier("manual-learn-sheet")
+        // Quick coverage check while the sheet opens. Never blocks: any
+        // failure settles as "unscoped" and Start stays where it always was.
+        .task { await viewModel.prepareVariantScope(for: document) }
+        .onAppear { seedScopePick() }
+    }
+
+    /// The three coverage states, one section: checking → picker (only
+    /// when the manual covers several products) → one-line saved note.
+    @ViewBuilder
+    private var coverageSection: some View {
+        if isCheckingCoverage {
+            HStack(spacing: 8) {
+                ProgressView().controlSize(.small)
+                Text(UserCopy.scopeCheckingNote)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            .padding(8)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(.quaternary.opacity(0.35), in: RoundedRectangle(cornerRadius: 8))
+            .accessibilityIdentifier("learn-scope-checking")
+        } else if let variants = variantsToChoose {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(UserCopy.variantQuestion(vesselName: viewModel.selectedVessel?.name ?? "boat"))
+                    .font(.callout)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("learn-scope-question")
+                Picker("Which one is yours?", selection: scopePickBinding) {
+                    Text(UserCopy.variantAllOption).tag(Self.allKey)
+                    ForEach(variants, id: \.self) { variant in
+                        Text(variant).tag(variant)
+                    }
+                }
+                .pickerStyle(.radioGroup)
+                .labelsHidden()
+                .accessibilityIdentifier("learn-scope-picker")
+            }
+            .padding(10)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(.quaternary.opacity(0.35), in: RoundedRectangle(cornerRadius: 8))
+        } else if let saved = savedScope {
+            HStack(spacing: 6) {
+                Text(UserCopy.scopedLearningNote(variant: saved))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Button("change") {
+                    Task { await viewModel.reopenVariantChoice(for: document) }
+                }
+                .buttonStyle(.borderless)
+                .controlSize(.small)
+                .accessibilityIdentifier("learn-scope-change")
+            }
+            .accessibilityIdentifier("learn-scope-note")
+        }
+    }
+
+    private var scopePickBinding: Binding<String> {
+        Binding(
+            get: { scopePick },
+            set: { newValue in
+                scopePick = newValue
+                let pick: ManualsViewModel.ScopePick? = newValue.isEmpty ? nil
+                    : newValue == Self.allKey ? .all : .variant(newValue)
+                viewModel.setScopePick(pick, for: document)
+            }
+        )
+    }
+
+    /// Reopening the picker (or opening it with a saved scope) starts from
+    /// the owner's last answer so the radios are never silently blank on a
+    /// choice they already made.
+    private func seedScopePick() {
+        guard scopePick.isEmpty, let seeded = viewModel.scopePick(for: document) else { return }
+        switch seeded {
+        case .all: scopePick = Self.allKey
+        case .variant(let variant): scopePick = variant
+        }
     }
 }

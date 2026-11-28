@@ -410,6 +410,23 @@ enum UserCopy {
     static let manualLearnIntro =
         "Keelog will read this manual in the background and draft maintenance schedules from it. Nothing changes on your boat list until you tap — every suggestion waits for you in Review."
 
+    // MARK: - Variant scoping (multi-product manuals, Learn sheet)
+
+    /// Progress line while the coverage check runs when the sheet opens.
+    static let scopeCheckingNote =
+        "Checking what this manual covers…"
+    /// The question behind the picker, in owner voice.
+    static func variantQuestion(vesselName: String) -> String {
+        "This manual covers more than one engine. Which one is on your \(vesselName)?"
+    }
+    /// Escape hatch: keep everything the manual says, no filtering.
+    static let variantAllOption =
+        "All of it — keep everything"
+    /// One-line note when a saved scope is driving a (re-)learn.
+    static func scopedLearningNote(variant: String) -> String {
+        "Learning only for: \(variant)"
+    }
+
     /// FR-6 plain disclosure shown next to the (default-off) opt-in.
     static let webLookupToggleLabel =
         "Also look things up online if the manual doesn't say"

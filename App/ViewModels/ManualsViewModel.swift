@@ -4,14 +4,23 @@ import KeelogPersistence
 import KeelogPipelines
 import Observation
 import PDFKit
+import os
 
 /// Manual learning front door (WI-012b, FR-6): the per-vessel manuals list
 /// (kind badge, page-count cost estimate, learn progress), the Learn /
 /// Re-learn enqueue (the `manualLearn` payload `{documentId, webLookup,
-/// relearn}` — the JobQueue's (kind, documentId) coalescing keeps a second
-/// live job from existing), the auto-offer after an import, and the
-/// web-lookup double-gate UI half (opt-in default off here; the pipeline
-/// re-checks the live capability at run time).
+/// relearn, variantScope?}` — the JobQueue's (kind, documentId) coalescing
+/// keeps a second live job from existing), the auto-offer after an import,
+/// and the web-lookup double-gate UI half (opt-in default off here; the
+/// pipeline re-checks the live capability at run time).
+///
+/// Variant scoping (multi-product manuals): when the Learn sheet opens for
+/// a manual with no saved scope, `prepareVariantScope` runs one quick
+/// coverage check over the opening pages. Several products → the sheet
+/// asks the owner which one is theirs before Start unlocks; the answer is
+/// persisted on `documents.variant_scope` and travels in the job payload.
+/// The check NEVER blocks learning — helper missing, failure or timeout
+/// settles as "unscoped" with a plain log line.
 @MainActor
 @Observable
 final class ManualsViewModel {
@@ -21,6 +30,26 @@ final class ManualsViewModel {
     private let providerSettings: ProviderSettingsService
     private let documentStore: DocumentStore
     private let jobQueue: JobQueue
+    /// Same seam the learn job uses (AppContainer's plan builder): resolve
+    /// the helper for the coverage check. `nil` answer = "no helper" =
+    /// unscoped, silent.
+    private let scopeHelper: @Sendable () async -> ManualLearningPipeline.ProviderPlan?
+
+    /// The coverage-check flow state per manual (view-model state — the
+    /// probed variant LIST deliberately never lands in the DB; only the
+    /// owner's CHOICE does, on the document row).
+    enum ScopeStage: Equatable {
+        case checking
+        case unscoped
+        case choose([String])
+    }
+
+    /// Owner's answer in the picker (in-memory until Start taps; Start
+    /// persists it honestly: variant → `variant_scope`, "all of it" → nil).
+    enum ScopePick: Equatable {
+        case all
+        case variant(String)
+    }
 
     private(set) var vesselsList: [Vessel] = []
     var selectedVesselID: UUID?
@@ -32,11 +61,18 @@ final class ManualsViewModel {
     /// FR-6 grey-out half of the double gate: the current helper's
     /// `webSearch` capability. The opt-in itself stays a view decision.
     private(set) var webSearchAvailable = false
+    private(set) var scopeStages: [UUID: ScopeStage] = [:]
+    private(set) var scopePicks: [UUID: ScopePick] = [:]
+    /// Probed variant names (survives sheet close so "change" can reopen
+    /// the picker without re-asking the helper).
+    private(set) var probedVariants: [UUID: [String]] = [:]
     var loadError: String?
     var actionNote: String?
     /// Non-nil right after a manual import: the sheet offering "Learn
     /// vessel features?" — nothing starts until the owner taps Start.
     var pendingLearnOffer: VesselDocument?
+
+    private static let scopeLog = Logger(subsystem: "com.keelog.app", category: "learn")
 
     init(
         documents: DocumentRepo,
@@ -44,7 +80,8 @@ final class ManualsViewModel {
         settings: SettingsRepo,
         providerSettings: ProviderSettingsService,
         documentStore: DocumentStore,
-        jobQueue: JobQueue
+        jobQueue: JobQueue,
+        scopeHelper: @escaping @Sendable () async -> ManualLearningPipeline.ProviderPlan? = { nil }
     ) {
         self.documents = documents
         self.vessels = vessels
@@ -52,6 +89,7 @@ final class ManualsViewModel {
         self.providerSettings = providerSettings
         self.documentStore = documentStore
         self.jobQueue = jobQueue
+        self.scopeHelper = scopeHelper
     }
 
     var selectedVessel: Vessel? {
@@ -143,15 +181,24 @@ final class ManualsViewModel {
     /// Enqueue `manualLearn` for this manual (idempotent per
     /// (kind, documentId) while non-terminal — the WI-007 rule). The
     /// opt-in travels in the payload; the pipeline applies its own
-    /// capability gate on top.
-    func learn(_ document: VesselDocument, webLookup: Bool = false, relearn: Bool = false) async {
+    /// capability gate on top. `variantScope` is the owner's answer to
+    /// the coverage question (nil = learn everything); the choice is
+    /// persisted on the document row before the job is queued, so a
+    /// re-learn can honor it even with a payload from before the field.
+    func learn(
+        _ document: VesselDocument, webLookup: Bool = false, relearn: Bool = false,
+        variantScope: String? = nil
+    ) async {
         guard let vesselID = document.vesselId else {
             actionNote = UserCopy.needsBoatFirst
             return
         }
         do {
+            let scope = Self.scrub(variantScope)
+            try await persistScope(scope, on: document)
             let payload = ManualLearningPipeline.Payload(
-                documentId: document.id, webLookup: webLookup, relearn: relearn
+                documentId: document.id, webLookup: webLookup, relearn: relearn,
+                variantScope: scope
             )
             _ = try await jobQueue.enqueue(
                 kind: .manualLearn,
@@ -165,6 +212,123 @@ final class ManualsViewModel {
         } catch {
             actionNote = UserCopy.errorCopy(for: error)
         }
+    }
+
+    /// `documents.variant_scope` write-through: chosen variant → the string;
+    /// "all of it" → nil (nothing was filtered, nothing is recorded).
+    private func persistScope(_ scope: String?, on document: VesselDocument) async throws {
+        guard Self.scrub(document.variantScope) != scope else { return }
+        var updated = document
+        updated.variantScope = scope
+        _ = try await documents.update(updated)
+    }
+
+    static func scrub(_ raw: String?) -> String? {
+        guard let raw else { return nil }
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? nil : trimmed
+    }
+
+    // MARK: - Coverage check (before learning a possibly multi-product manual)
+
+    /// The Learn sheet calls this when it opens. A manual that already
+    /// carries a saved scope is never re-probed (the sheet shows the
+    /// one-line note instead). Outcomes: `.unscoped` (single product, or
+    /// the check could not be answered — learning proceeds normally),
+    /// `.choose(variants)` (the sheet asks the owner which one is theirs).
+    func prepareVariantScope(for document: VesselDocument) async {
+        guard document.kind == .manual, document.vesselId != nil else { return }
+        guard scopeStages[document.id] == nil else { return }
+        guard Self.scrub(document.variantScope) == nil else { return }
+        scopeStages[document.id] = .checking
+        let answer = await probeCoverage(of: document)
+        guard let answer, answer.needsOwnerChoice else {
+            scopeStages[document.id] = .unscoped
+            return
+        }
+        probedVariants[document.id] = answer.variants
+        scopeStages[document.id] = .choose(answer.variants)
+    }
+
+    /// "change" next to a saved scope: reopen the picker with the full
+    /// variant list — the saved list if the view-model still has it,
+    /// otherwise re-probed lazily here (never read back from the DB).
+    func reopenVariantChoice(for document: VesselDocument) async {
+        let saved = Self.scrub(document.variantScope)
+        scopeStages[document.id] = .checking
+        let variants: [String]
+        if let remembered = probedVariants[document.id] {
+            variants = remembered
+        } else if let answer = await probeCoverage(of: document) {
+            variants = answer.variants
+            probedVariants[document.id] = variants
+        } else {
+            variants = []
+        }
+        var options = variants
+        if let saved, !options.contains(where: { $0.lowercased() == saved.lowercased() }) {
+            options.append(saved)
+        }
+        scopeStages[document.id] = .choose(options)
+    }
+
+    func setScopePick(_ pick: ManualsViewModel.ScopePick?, for document: VesselDocument) {
+        if let pick {
+            scopePicks[document.id] = pick
+        } else {
+            scopePicks[document.id] = nil
+        }
+    }
+
+    /// What the sheet should pre-select: the owner's in-memory pick, or
+    /// the saved scope when reopening the picker to change it.
+    func scopePick(for document: VesselDocument) -> ScopePick? {
+        if let stored = scopePicks[document.id] { return stored }
+        guard let saved = Self.scrub(document.variantScope) else { return nil }
+        return .variant(saved)
+    }
+
+    /// Effective scope for an enqueue: the picker's answer if one was
+    /// given, else whatever the document already records.
+    func effectiveScope(for document: VesselDocument) -> String? {
+        switch scopePicks[document.id] {
+        case .variant(let variant): Self.scrub(variant)
+        case .all: nil
+        case nil: Self.scrub(document.variantScope)
+        }
+    }
+
+    /// One cheap call over the opening pages. Every failure path answers
+    /// `nil` — the coverage check never blocks, never fails a learn; the
+    /// only trace is this plain log line (design §3 vocabulary).
+    private func probeCoverage(of document: VesselDocument) async -> VariantScopeProbe.Answer? {
+        guard let plan = await scopeHelper() else {
+            Self.scopeLog.info("Coverage check has no reading helper available for \"\(document.filename, privacy: .public)\" — learning the whole manual")
+            return nil
+        }
+        let fileURL = documentStore.url(for: document.storedPath)
+        let mime = document.mime
+        guard FileManager.default.fileExists(atPath: fileURL.path) else {
+            Self.scopeLog.info("Coverage check could not open \"\(document.filename, privacy: .public)\" — learning the whole manual")
+            return nil
+        }
+        // Page text is read OFF the main actor with PDFKit/Vision, exactly
+        // like the page-count chip; only the first pages are ever used.
+        let preview = await Task.detached(priority: .utility) {
+            VariantScopeProbe.preview(pages: DocReading.read(fileURL: fileURL, mime: mime).pages)
+        }.value
+        var vessel: Vessel?
+        if let vesselID = document.vesselId {
+            vessel = try? await vessels.fetch(id: vesselID)
+        }
+        let request = VariantScopeProbe.request(
+            vessel: vessel, filename: document.filename, preview: preview
+        )
+        guard let answer = await VariantScopeProbe.check(client: plan.client, request: request) else {
+            // `check` already logged the plain "answered nothing" line.
+            return nil
+        }
+        return answer
     }
 
     // MARK: - Auto-offer after import (FR-6 Flow C; never auto-starts)

@@ -238,7 +238,8 @@ final class AppContainer {
             maintenance: maintenance, parts: parts, matches: matches, chunks: chunks,
             documentStore: documentStore, providerSettings: providerSettings,
             jobQueue: jobQueue, intake: intake, costGuard: costGuard,
-            callLog: callLog, waits: waits
+            callLog: callLog, waits: waits,
+            manualProvider: manualProvider
         )
         // WI-009 (FR-5 "recalc on hour edits"): hour-log mutations push
         // a History reload through this seam — the "≈N h at service"
@@ -377,7 +378,8 @@ final class AppContainer {
         intake: ImportPipeline,
         costGuard: CostGuardPromptCenter,
         callLog: CallLogRepo,
-        waits: HelperWaitCenter
+        waits: HelperWaitCenter,
+        manualProvider: @escaping @Sendable () async -> ManualLearningPipeline.ProviderPlan?
     ) {
         self.paths = paths
         self.db = db
@@ -420,7 +422,11 @@ final class AppContainer {
         self.manualsVM = ManualsViewModel(
             documents: documents, vessels: vessels, settings: settings,
             providerSettings: providerSettings, documentStore: documentStore,
-            jobQueue: jobQueue
+            jobQueue: jobQueue,
+            // Variant scoping: the coverage check reuses the exact seam
+            // the manualLearn handler resolves its helper through (same
+            // plan builder, same call log + backoff surface).
+            scopeHelper: manualProvider
         )
         self.maintenanceReviewVM = MaintenanceReviewModel(
             maintenance: maintenance, systems: systems, vessels: vessels,

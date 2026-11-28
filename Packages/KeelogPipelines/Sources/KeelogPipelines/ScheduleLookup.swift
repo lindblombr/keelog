@@ -126,7 +126,11 @@ public struct ScheduleLookupPipeline: Sendable {
             let systemName = systems.first { $0.id == item.systemId }?.name
             let request = ChatRequest(
                 system: ManualPrompts.lookupSystemPrompt(
-                    vesselName: vessel?.name, make: vessel?.make, model: vessel?.model
+                    vesselName: vessel?.name, make: vessel?.make, model: vessel?.model,
+                    // Same scope the drafts were learned under (persisted on
+                    // the document row): intervals stated only for a
+                    // sibling product must not reach the review queue.
+                    variant: document.variantScope
                 ),
                 messages: [ChatMessage(
                     role: .user,

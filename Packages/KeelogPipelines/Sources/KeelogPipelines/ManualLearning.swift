@@ -109,11 +109,19 @@ public struct ManualLearningPipeline: Sendable {
         /// Fresh start: clear the chunk ledger and re-read everything
         /// (dedupe still keeps duplicates out of the review queue).
         public var relearn: Bool
+        /// The owner's product in a multi-product manual (chosen in the
+        /// Learn sheet). Additive: payloads queued before this field
+        /// decode with `nil` and learn exactly as before.
+        public var variantScope: String?
 
-        public init(documentId: UUID, webLookup: Bool = false, relearn: Bool = false) {
+        public init(
+            documentId: UUID, webLookup: Bool = false, relearn: Bool = false,
+            variantScope: String? = nil
+        ) {
             self.documentId = documentId
             self.webLookup = webLookup
             self.relearn = relearn
+            self.variantScope = variantScope
         }
 
         public func encoded() throws -> String {
@@ -371,6 +379,16 @@ public struct ManualLearningPipeline: Sendable {
         let chunks = Self.chunkPlan(pages: reading.pages)
         let systems = try await deps.systems.list(vesselID: vesselID)
         let vessel = try await deps.vessels.fetch(id: vesselID)
+        // Variant scoping: the payload carries the owner's Learn-sheet
+        // pick; the document row is the fallback (a retry of an old
+        // payload, or an App that persisted the choice and re-dispatched).
+        // Blank in both = unscoped, exactly the pre-feature behavior.
+        let variantScope = Self.trimmedNonEmpty(payload.variantScope) ?? Self.trimmedNonEmpty(document.variantScope)
+        if let variantScope {
+            Self.log.info(
+                "manualLearn scoped to \\(variantScope, privacy: .public) for document \\(documentID.uuidString, privacy: .public)"
+            )
+        }
 
         // Existing items feed the dedupe/merge pass (fresh read = a crash
         // between draft inserts and the ledger row still lands zero dupes).
@@ -406,7 +424,8 @@ public struct ManualLearningPipeline: Sendable {
             let request = chunkRequest(
                 chunk: chunk, text: text, mode: mode, plan: plan,
                 fileURL: fileURL, document: document,
-                vesselName: vessel?.name, systems: systems
+                vesselName: vessel?.name, systems: systems,
+                variantScope: variantScope
             )
             let envelope: ChunkEnvelope
             do {
@@ -478,7 +497,8 @@ public struct ManualLearningPipeline: Sendable {
                     partNumber: number,
                     name: part.name,
                     systemId: SystemMatcher.resolveHourSystem(label: part.name, systems: systems)?.id,
-                    provenance: Provenance(documentId: documentID, page: part.page, quote: part.name)
+                    provenance: Provenance(documentId: documentID, page: part.page, quote: part.name),
+                    category: Self.trimmedNonEmpty(part.category)
                 ))
             }
 
@@ -547,14 +567,21 @@ public struct ManualLearningPipeline: Sendable {
         chunk: ChunkPlan, text: String,
         mode: InvoiceExtractionPipeline.ExtractionMode, plan: ProviderPlan,
         fileURL: URL, document: VesselDocument,
-        vesselName: String?, systems: [SystemNode]
+        vesselName: String?, systems: [SystemNode],
+        variantScope: String? = nil
     ) -> ChatRequest {
         var user = ManualPrompts.chunkUserInstruction
         if mode == .textLayer || mode == .ocrText {
             user += "\n\n" + text
         }
+        var system = ManualPrompts.chunkSystemPrompt(vesselName: vesselName, systems: systems)
+        if let variant = Self.trimmedNonEmpty(variantScope) {
+            // Same scope line for both lists: parts AND maintenance stay
+            // on the owner's product.
+            system += "\n\n" + ManualPrompts.scopeInstruction(variant: variant)
+        }
         return ChatRequest(
-            system: ManualPrompts.chunkSystemPrompt(vesselName: vesselName, systems: systems),
+            system: system,
             messages: [ChatMessage(role: .user, text: user)],
             schema: MaintenanceChunkSchema.schema,
             images: mode == .providerVision
@@ -587,6 +614,14 @@ public struct ManualLearningPipeline: Sendable {
         return raw
     }
 
+    /// Trim + "blank means absent" — shared by variant-scope strings and
+    /// part shelf labels so an empty provider answer never stores "".
+    static func trimmedNonEmpty(_ raw: String?) -> String? {
+        guard let raw else { return nil }
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? nil : trimmed
+    }
+
     private func fail(_ documentID: UUID, _ message: String, raw: String?) async throws -> Never {
         _ = try? await deps.documents.setStatus(id: documentID, status: .failed)
         throw JobQueue.JobFailure(message: message, rawPayload: raw)
@@ -617,10 +652,14 @@ public struct ChunkEnvelope: Codable, Sendable, Equatable {
         public var partNumber: String
         public var name: String
         public var page: Int?
+        /// Plain shelf label ("Engine", "Safety", …). Optional so chunk
+        /// payloads from before the label existed (and any reply that
+        /// leaves it out) decode unchanged — resume never fails on shape.
+        public var category: String?
 
         enum CodingKeys: String, CodingKey {
             case partNumber = "part_number"
-            case name, page
+            case name, page, category
         }
     }
 

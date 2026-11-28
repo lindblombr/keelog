@@ -10,8 +10,20 @@ import KeelogDomain
 /// so a prompt edit without regeneration shows up as a loud fixture miss.
 public enum ManualPrompts {
     /// Bump on ANY prompt/schema-text change (docs/04 §5.3).
-    public static let promptVersion = "manual-learn.v1"
-    public static let lookupPromptVersion = "schedule-lookup.v1"
+    /// v2: parts gained a plain `category` shelf label.
+    public static let promptVersion = "manual-learn.v2"
+    /// v2: optional variant-scoping line for manuals scoped to one product.
+    public static let lookupPromptVersion = "schedule-lookup.v2"
+    /// Variant-scope preliminary check (the Learn sheet's coverage probe).
+    /// Its own version line — a learn-prompt edit must not invalidate it
+    /// and vice versa (each has its own recordings/gate surface).
+    public static let scopePromptVersion = "manual-scope.v1"
+
+    /// Shelf labels the parts pass may choose from. Plain words only —
+    /// these land in `parts_index.category` and the Parts list, and the
+    /// owner reads them (design §3 vocabulary).
+    public static let partCategoryExamples =
+        "Engine, Genset, Hull, Electrical, Electronics, Batteries, Fuel, Steering, Safety, Plumbing, Deck, Interior, Drive, Other"
 
     /// Per-chunk maintenance pass (arch §7 step 3, schema
     /// `maintenance_chunk`). The quote rule is the anti-hallucination
@@ -33,7 +45,10 @@ public enum ManualPrompts {
         time bound ("every 100 operating hours or annually"), fill BOTH \
         (hours 100, months 12). If the sentence states NO interval \
         ("test periodically"), all three stay null — do not guess one.
-        - parts: every part number the chunk prints, with its name and page.
+        - parts: every part number the chunk prints, with its name and page, \
+        plus category: one short plain shelf label for where the part lives — \
+        e.g. \(partCategoryExamples). Prefer one of those labels; if none \
+        fits, use another short plain word (never a sentence).
         Output ONLY the complete JSON document matching the schema — no prose, no fences.
         """
     }
@@ -42,20 +57,77 @@ public enum ManualPrompts {
         "List every maintenance-schedule statement and part in this manual chunk, quoting verbatim."
     }
 
+    /// Variant scoping (WI: multi-product manuals): appended to the chunk
+    /// system prompt when the owner told Keelog which product in the
+    /// manual is theirs. Applies to BOTH lists — maintenance items and
+    /// parts — so nothing from a sibling product reaches the review queue.
+    public static func scopeInstruction(variant: String) -> String {
+        """
+        IMPORTANT: This manual covers several products. Only report parts and \
+        maintenance items that apply to \(variant). Ignore material specific \
+        to the other products — skip their parts numbers, fluids, intervals \
+        and procedures entirely.
+        """
+    }
+
+    /// The Learn sheet's quick coverage probe: one cheap call over the
+    /// opening pages only (never the whole manual) answering
+    /// `variant_scope` — is this document about one product or several?
+    public static func scopeSystemPrompt(
+        vesselName: String?, make: String?, model: String?, filename: String
+    ) -> String {
+        let boat = [vesselName, make, model].compactMap { $0 }
+            .filter { !$0.isEmpty }.joined(separator: " ")
+        return """
+        You decide what one boat document actually covers (\(scopePromptVersion)) \
+        for Keelog, a maintenance logbook, before it reads the whole thing. \
+        The reader's boat: \(boat.isEmpty ? "not stated" : boat). \
+        The document file is named "\(filename)".
+        Rules:
+        - Look at the file name and the opening pages given below — nothing else.
+        - multiVariant: true ONLY when this document covers more than one \
+        specific product (several engine choices, several drive choices, or \
+        several boat choices) rather than exactly the reader's boat and engine.
+        - variants: each distinct product covered, named plainly and briefly \
+        exactly as the document prints it (e.g. the engine designations). \
+        Never invent one; an empty list is fine.
+        - If it is specific to one product, multiVariant is false.
+        Output ONLY the complete JSON document matching the schema — no prose, no fences.
+        """
+    }
+
+    public static func scopeUserInstruction(filename: String, preview: String) -> String {
+        "Document: \(filename)\nOpening pages follow — decide coverage only:\n\n\(preview)"
+    }
+
     /// Opt-in web lookup for items the manual left open (arch §7 step 5).
-    public static func lookupSystemPrompt(vesselName: String?, make: String?, model: String?) -> String {
+    /// v2: a scoped manual passes its owner's variant through, so an
+    /// interval stated only for a sibling product counts as "no source".
+    public static func lookupSystemPrompt(
+        vesselName: String?, make: String?, model: String?, variant: String? = nil
+    ) -> String {
         let boat = [make, model].compactMap { $0 }.joined(separator: " ")
+        let scope = ManualLearningPipeline.trimmedNonEmpty(variant).map {
+            "Only \"\($0)\" is on this boat; the manual covers others. "
+        } ?? ""
+        let scopeRule = ManualLearningPipeline.trimmedNonEmpty(variant).map {
+            """
+            - Only report an interval stated for \($0) (or for the boat generally); \
+            an interval stated only for a different product is treated as no source.
+
+            """
+        } ?? ""
         return """
         You look up ONE maintenance interval for a boat item the owner's manual \
         left unspecified (\(lookupPromptVersion)). \(vesselName.map { "The boat is \"\($0)\". " } ?? "")\
-        \(boat.isEmpty ? "" : "Make/model: \(boat). ")
+        \(boat.isEmpty ? "" : "Make/model: \(boat). ")\(scope)
         Rules:
         - Search the web and report the interval ONLY if a source states it plainly; \
         include the source's url, a plain sourceName, and a one-sentence note \
         saying what it says. No source, no interval: return null interval and \
         null url — that is a valid, expected answer.
         - Never invent an interval from general familiarity.
-        Output ONLY the complete JSON document matching the schema — no prose, no fences.
+        \(scopeRule)Output ONLY the complete JSON document matching the schema — no prose, no fences.
         """
     }
 

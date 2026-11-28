@@ -80,9 +80,17 @@ struct JSONSchemaTests {
         #expect(Set(m["properties"]!["interval"]!["properties"]!.objectValue!.keys)
             == ["months", "hours", "calendarMonth"])
         let part = root["properties"]!["parts"]!["items"]!
-        // snake_case preserved for parts (arch §7 spells part_number):
+        // snake_case preserved for parts (arch §7 spells part_number);
+        // `category` added with the shelf label (schema v5 plumbing).
         #expect(Set(part["properties"]!.objectValue!.keys)
-            == ["part_number", "name", "page"])
+            == ["part_number", "name", "page", "category"])
+    }
+
+    @Test("VariantScopeSchema fields: multiVariant + variants")
+    func variantScopeSchemaFields() {
+        let root = VariantScopeSchema.schema.root
+        #expect(VariantScopeSchema.schema.name == "variant_scope")
+        #expect(Set(root["properties"]!.objectValue!.keys) == ["multiVariant", "variants"])
     }
 
     @Test("both shared schemas satisfy OpenAI strict-mode shape invariants")
@@ -107,5 +115,6 @@ struct JSONSchemaTests {
         }
         walk(InvoiceExtractionSchema.schema.root)
         walk(MaintenanceChunkSchema.schema.root)
+        walk(VariantScopeSchema.schema.root)
     }
 }
