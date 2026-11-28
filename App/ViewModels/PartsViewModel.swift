@@ -21,6 +21,12 @@ struct PartRow: Identifiable, Hashable {
     let part: PartRef
     let systemName: String?
     let sourceName: String?
+    /// The day the most recent *confirmed maintenance* work item naming
+    /// this exact part number (case-insensitive) was performed. Matching
+    /// is by part number only — descriptions are never fuzzy-matched, so
+    /// a nil here honestly means "no confirmed work lists this number",
+    /// not "this part was never replaced".
+    let lastReplaced: Date?
 }
 
 /// View-model behind the Parts pane: the selected vessel's parts index
@@ -41,6 +47,7 @@ final class PartsViewModel {
     private let vessels: VesselRepo
     private let settings: SettingsRepo
     private let documents: DocumentRepo
+    private let workItems: WorkItemRepo
 
     // MARK: - Loaded state
 
@@ -50,11 +57,22 @@ final class PartsViewModel {
     private(set) var allParts: [PartRef] = []
     /// Stored filenames per document of the selected vessel (source column).
     private(set) var documentNames: [UUID: String] = [:]
+    /// Latest confirmed maintenance `performed_on` per lowercased work-item
+    /// part number of the selected vessel ("Last replaced" column). Built
+    /// in `reload()` under the same semantics the History list uses for
+    /// maintenance rows: `state == .confirmed && isMaintenance` (drafts,
+    /// bookkeeping lines and rejected rows never count).
+    private(set) var lastReplacedByPartNumber: [String: Date] = [:]
     private(set) var isLoading = false
     /// Plain flag — the words live with the rest of the Parts copy.
     private(set) var loadFailed = false
 
     var selectedVesselID: UUID?
+
+    /// Row selection of the Parts table (⌘/⇧-click multi-select). Keyed
+    /// by part id so it survives filtering and reloads while the rows
+    /// remain visible; `deleteParts` prunes what it removes.
+    var selection: Set<UUID> = []
 
     // MARK: - Controls
 
@@ -66,16 +84,23 @@ final class PartsViewModel {
         systems: SystemRepo,
         vessels: VesselRepo,
         settings: SettingsRepo,
-        documents: DocumentRepo
+        documents: DocumentRepo,
+        workItems: WorkItemRepo
     ) {
         self.parts = parts
         self.systems = systems
         self.vessels = vessels
         self.settings = settings
         self.documents = documents
+        self.workItems = workItems
     }
 
     var hasVessels: Bool { !vesselsList.isEmpty }
+
+    /// Display name of the selected boat (delete-confirmation copy).
+    var selectedVesselName: String? {
+        vesselsList.first { $0.id == selectedVesselID }?.name
+    }
 
     // MARK: - Loading
 
@@ -96,13 +121,14 @@ final class PartsViewModel {
         categoryFilter = .all
     }
 
-    /// Refetch parts + systems + documents for the selected vessel.
-    /// Cheap at v1 scale; controls survive it.
+    /// Refetch parts + systems + documents + last-replaced dates for the
+    /// selected vessel. Cheap at v1 scale; controls and selection survive it.
     func reload() async {
         guard let vesselID = selectedVesselID else {
             boatSystems = []
             allParts = []
             documentNames = [:]
+            lastReplacedByPartNumber = [:]
             return
         }
         isLoading = true
@@ -114,9 +140,91 @@ final class PartsViewModel {
                 uniqueKeysWithValues: try await documents.list(vesselID: vesselID).map { ($0.id, $0.filename) }
             )
             allParts = try await parts.list(vesselID: vesselID)
+            lastReplacedByPartNumber = try await loadLastReplaced(vesselID: vesselID)
         } catch {
             loadFailed = true
         }
+    }
+
+    /// Latest confirmed maintenance `performed_on` per lowercased work-item
+    /// part number. The fetch carries both halves of the History list's
+    /// maintenance semantics: `state = 'confirmed'` (query filter) and
+    /// `is_maintenance = 1` (`WorkItemQuery`'s default), so drafts,
+    /// estimates, rejections and bookkeeping lines never count.
+    /// The fold keeps the latest day outright, whatever order arrives.
+    private func loadLastReplaced(vesselID: UUID) async throws -> [String: Date] {
+        let confirmedWork = try await workItems.list(
+            WorkItemQuery(vesselId: vesselID, state: .confirmed)
+        )
+        var latest: [String: Date] = [:]
+        for item in confirmedWork {
+            guard let number = item.partNumber, !number.isEmpty else { continue }
+            let key = number.lowercased()
+            // Explicit max: correct whatever order the query returns in,
+            // no dependence on the sort.
+            if let seen = latest[key], seen >= item.performedOn { continue }
+            latest[key] = item.performedOn
+        }
+        return latest
+    }
+
+    // MARK: - Row actions (delete / edit)
+
+    /// Delete the given parts, drop them from the selection, refetch.
+    /// One logical unit: the reload happens once at the end, so the
+    /// surviving selection stays put.
+    func deleteParts(ids: [UUID]) async {
+        guard !ids.isEmpty else { return }
+        do {
+            for id in ids {
+                _ = try await parts.delete(id: id)
+            }
+            selection.subtract(ids)
+            await reload()
+        } catch {
+            loadFailed = true
+        }
+    }
+
+    /// Persist an edited part through `PartsRepo.update`, then refetch.
+    /// False when the row is gone (deleted underneath the sheet). The
+    /// id never changes, so the selection survives the save untouched.
+    @discardableResult
+    func savePartEdit(_ part: PartRef) async -> Bool {
+        do {
+            let updated = try await parts.update(part)
+            if updated { await reload() }
+            return updated
+        } catch {
+            loadFailed = true
+            return false
+        }
+    }
+
+    // MARK: - Search online
+
+    /// DuckDuckGo search URL for one part: its part number when it has
+    /// one, otherwise its description plus a plain boat word (a bare
+    /// "impeller" finds car parts). Nil when neither field is usable —
+    /// nothing honest to search for. Encoding goes through
+    /// `URLComponents.queryItems`, so spaces, `&`, `#` all arrive safe.
+    static func onlineSearchURL(for part: PartRef) -> URL? {
+        let number = part.partNumber?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let name = part.name?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let query: String
+        if !number.isEmpty {
+            query = number
+        } else if !name.isEmpty {
+            query = name + " boat"
+        } else {
+            return nil
+        }
+        var components = URLComponents()
+        components.scheme = "https"
+        components.host = "duckduckgo.com"
+        components.path = "/"
+        components.queryItems = [URLQueryItem(name: "q", value: query)]
+        return components.url
     }
 
     // MARK: - Categories
@@ -199,7 +307,11 @@ final class PartsViewModel {
             },
             // Never parsed out of the provenance note text — the link
             // resolves through DocumentRepo, same contract as Hours.
-            sourceName: part.documentId.flatMap { documentNames[$0] }
+            sourceName: part.documentId.flatMap { documentNames[$0] },
+            // Exact part number, case-insensitive — never a description
+            // guess. No number, or no confirmed work naming it: nil.
+            lastReplaced: part.partNumber.map { $0.lowercased() }
+                .flatMap { lastReplacedByPartNumber[$0] }
         )
     }
 

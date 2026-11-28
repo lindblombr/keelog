@@ -21,7 +21,8 @@ func makePartsVM(_ fixture: HistoryFixture) -> PartsViewModel {
         systems: SystemRepo(db: fixture.db),
         vessels: VesselRepo(db: fixture.db),
         settings: SettingsRepo(db: fixture.db),
-        documents: DocumentRepo(db: fixture.db)
+        documents: DocumentRepo(db: fixture.db),
+        workItems: WorkItemRepo(db: fixture.db)
     )
 }
 
@@ -226,5 +227,210 @@ struct PartsResolvedColumnsTests {
         #expect(parked?.sourceName == nil)
         #expect(parked?.part.documentId == parkedDoc.id) // view words this "Unknown"
         #expect(parked?.systemName == "Generator")
+    }
+}
+
+// MARK: - Last replaced (from confirmed work)
+
+@MainActor
+@Suite("Parts — last replaced (Parts list)")
+struct PartsLastReplacedTests {
+    @Test("latest confirmed maintenance day wins; case-insensitive; nothing else counts")
+    func latestConfirmedMaintenanceWins() async throws {
+        let fixture = try await makeHistoryFixture()
+        try await seedPart(fixture, partNumber: "18-4785", name: "Oil filter", category: "Engine")
+        try await seedPart(fixture, partNumber: "ZINC-1", name: "Zinc anode", category: "Hull")
+        try await seedPart(fixture, partNumber: "NONE-9", name: "Never touched")
+        try await seedPart(fixture, name: "Loose hose") // no number: never a date
+
+        // Two confirmed replacements of the same number: the later day wins.
+        try await seedWork(fixture, performedOn: "2025-05-02",
+                           description: "Replaced oil filter", partNumber: "18-4785")
+        try await seedWork(fixture, performedOn: "2026-07-01",
+                           description: "Oil filter again", partNumber: "18-4785")
+        // Newer days that must never count — History's maintenance-only
+        // semantics (`state == .confirmed && isMaintenance`): an
+        // unconfirmed draft and a confirmed bookkeeping line.
+        try await seedWork(fixture, performedOn: "2026-09-09",
+                           description: "Unconfirmed filter proposal",
+                           partNumber: "18-4785", state: .draft)
+        try await seedWork(fixture, performedOn: "2026-08-08",
+                           description: "Filter cost line",
+                           partNumber: "18-4785", isMaintenance: false)
+        // Case-insensitive exact match: work item "zinc-1" matches "ZINC-1".
+        try await seedWork(fixture, performedOn: "2024-01-05",
+                           description: "New anode", partNumber: "zinc-1")
+        // No part number, or a number no part carries: nothing maps.
+        try await seedWork(fixture, performedOn: "2026-10-10", description: "Greased shaft log")
+        try await seedWork(fixture, performedOn: "2026-10-11",
+                           description: "Bench grinder dress", partNumber: "SHOP-7")
+
+        let vm = try await loadedPartsVM(fixture)
+        let byNumber = Dictionary(
+            uniqueKeysWithValues: vm.filteredRows.map { ($0.part.partNumber ?? "nil", $0) }
+        )
+        #expect(byNumber["18-4785"]?.lastReplaced == day("2026-07-01"))
+        #expect(byNumber["ZINC-1"]?.lastReplaced == day("2024-01-05"))
+        #expect(byNumber["NONE-9"]?.lastReplaced == nil)
+        #expect(byNumber["nil"]?.lastReplaced == nil)
+    }
+
+    @Test("only the selected boat's confirmed work counts")
+    func otherVesselsWorkNeverCounts() async throws {
+        let fixture = try await makeHistoryFixture()
+        try await seedPart(fixture, partNumber: "18-4785", name: "Oil filter")
+        let other = try await VesselRepo(db: fixture.db).insert(Vessel(name: "Neighbor’s boat"))
+        try await WorkItemRepo(db: fixture.db).insert(WorkItem(
+            vesselId: other.id, performedOn: day("2027-01-01"),
+            description: "Their filter", partNumber: "18-4785",
+            state: .confirmed, source: .manual
+        ))
+        let vm = try await loadedPartsVM(fixture)
+        #expect(vm.filteredRows.first?.lastReplaced == nil)
+    }
+}
+
+// MARK: - Selection & batch delete
+
+@MainActor
+@Suite("Parts — selection and delete (Parts list)")
+struct PartsSelectionDeleteTests {
+    @Test("selection survives filter changes while the row stays visible")
+    func selectionSurvivesFilters() async throws {
+        let fixture = try await makeHistoryFixture()
+        let oilFilter = try await seedPart(fixture, partNumber: "18-4785", name: "Oil filter", category: "Engine")
+        let anode = try await seedPart(fixture, partNumber: "ZINC-1", name: "Zinc anode", category: "Hull")
+
+        let vm = try await loadedPartsVM(fixture)
+        vm.selection = [oilFilter.id, anode.id]
+
+        vm.searchText = "filter"
+        #expect(vm.filteredRows.map(\.id) == [oilFilter.id])
+        #expect(vm.selection == [oilFilter.id, anode.id]) // not silently dropped
+
+        vm.searchText = ""
+        vm.categoryFilter = .category("hull")
+        #expect(vm.filteredRows.map(\.id) == [anode.id])
+        #expect(vm.selection == [oilFilter.id, anode.id])
+
+        vm.clearFilters()
+        #expect(vm.filteredRows.count == 2)
+        #expect(vm.selection == [oilFilter.id, anode.id])
+    }
+
+    @Test("delete removes the rows, prunes their ids and keeps the surviving selection")
+    func deletePrunesSelection() async throws {
+        let fixture = try await makeHistoryFixture()
+        let a = try await seedPart(fixture, partNumber: "A-1", name: "First")
+        let b = try await seedPart(fixture, partNumber: "B-2", name: "Second")
+        let c = try await seedPart(fixture, partNumber: "C-3", name: "Third")
+
+        let vm = try await loadedPartsVM(fixture)
+        vm.selection = [a.id, b.id]
+        await vm.deleteParts(ids: [a.id, b.id])
+
+        #expect(vm.allParts.map(\.id) == [c.id])
+        #expect(vm.filteredRows.map(\.id) == [c.id])
+        #expect(vm.selection.isEmpty)
+
+        vm.selection = [c.id]
+        await vm.deleteParts(ids: [c.id])
+        #expect(vm.allParts.isEmpty)
+        #expect(vm.selection.isEmpty)
+        #expect(!vm.loadFailed)
+
+        // Empty request changes nothing.
+        await vm.deleteParts(ids: [])
+        #expect(vm.allParts.isEmpty)
+    }
+
+    @Test("deleting a part leaves logged work exactly as it was")
+    func deleteLeavesWorkAlone() async throws {
+        let fixture = try await makeHistoryFixture()
+        let part = try await seedPart(fixture, partNumber: "18-4785", name: "Oil filter")
+        let work = try await seedWork(fixture, performedOn: "2026-07-01",
+                                      description: "Replaced oil filter", partNumber: "18-4785")
+        let vm = try await loadedPartsVM(fixture)
+        await vm.deleteParts(ids: [part.id])
+        #expect(try await WorkItemRepo(db: fixture.db).fetch(id: work.id) != nil)
+    }
+}
+
+// MARK: - Edit save (PartsRepo.update round-trip)
+
+@MainActor
+@Suite("Parts — edit save (Parts list)")
+struct PartsEditSaveTests {
+    @Test("savePartEdit persists every editable field; row id and selection survive the reload")
+    func editSaveRoundTrip() async throws {
+        let fixture = try await makeHistoryFixture()
+        let manual = try await seedManualDoc(fixture, filename: "Owner’s Manual.pdf")
+        let part = try await seedPart(
+            fixture, partNumber: "OLD-1", name: "Wrong name",
+            systemID: fixture.port.id, documentID: manual.id
+        )
+
+        let vm = try await loadedPartsVM(fixture)
+        vm.selection = [part.id]
+
+        var edited = part
+        edited.partNumber = "18-6094"
+        edited.name = "Thermostat"
+        edited.category = "Engine"
+        edited.systemId = fixture.genset.id
+        #expect(await vm.savePartEdit(edited))
+
+        let fetched = try await PartsRepo(db: fixture.db).fetch(id: part.id)
+        // PartRef `==` ignores `category` (storage-local field) — assert it too.
+        #expect(fetched == edited)
+        #expect(fetched?.category == "Engine")
+        // What the edit sheet never offers stays put.
+        #expect(fetched?.documentId == manual.id)
+        #expect(fetched?.vesselId == fixture.vessel.id)
+
+        // The reload kept row identity, the selection and the resolved columns.
+        #expect(vm.filteredRows.map(\.id) == [part.id])
+        #expect(vm.selection == [part.id])
+        let row = vm.filteredRows[0]
+        #expect(row.part.partNumber == "18-6094")
+        #expect(row.systemName == "Generator")
+        #expect(row.sourceName == "Owner’s Manual.pdf")
+
+        // A row that vanished underneath the sheet: false, nothing else moves.
+        var ghost = edited
+        ghost.id = UUID()
+        #expect(await vm.savePartEdit(ghost) == false)
+        #expect(vm.filteredRows.map(\.id) == [part.id])
+    }
+}
+
+// MARK: - Search This Part Online (URL shape only — no browser in tests)
+
+@MainActor
+@Suite("Parts — online search URL (Parts list)")
+struct PartsOnlineSearchURLTests {
+    private func queryValue(_ url: URL?) -> String? {
+        guard let url,
+              let components = URLComponents(url: url, resolvingAgainstBaseURL: false)
+        else { return nil }
+        return components.queryItems?.first { $0.name == "q" }?.value
+    }
+
+    @Test("part number preferred; description + boat word otherwise; encoding round-trips")
+    func buildsHonestURL() throws {
+        let numbered = PartRef(vesselId: UUID(), partNumber: "18 47&85/#x", name: "Oil filter")
+        let url = PartsViewModel.onlineSearchURL(for: numbered)
+        #expect(url?.scheme == "https")
+        #expect(url?.host == "duckduckgo.com")
+        #expect(queryValue(url) == "18 47&85/#x") // queryItems percent-encode, read-back decodes
+
+        let described = PartRef(vesselId: UUID(), name: "Zinc anode")
+        #expect(queryValue(PartsViewModel.onlineSearchURL(for: described)) == "Zinc anode boat")
+
+        // Nothing usable to search for: no URL, menu stays disabled.
+        #expect(PartsViewModel.onlineSearchURL(
+            for: PartRef(vesselId: UUID(), partNumber: "  ", name: "\t")
+        ) == nil)
+        #expect(PartsViewModel.onlineSearchURL(for: PartRef(vesselId: UUID())) == nil)
     }
 }

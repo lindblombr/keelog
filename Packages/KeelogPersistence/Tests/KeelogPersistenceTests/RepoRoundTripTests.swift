@@ -243,6 +243,45 @@ struct RepoRoundTripTests {
         #expect(try await repo.list(vesselID: vessel.id).isEmpty)
     }
 
+    @Test("parts update rewrites every stored column; missing id reports false")
+    func partsUpdate() async throws {
+        let db = try await migratedMemoryDB()
+        let vessel = try await seedVessel(db)
+        let otherVessel = try await seedVessel(db, name: "Second boat")
+        let system = try await seedSystem(db, vessel: vessel)
+        let doc = try await seedDocument(db, vessel: vessel)
+        let repo = PartsRepo(db: db)
+        let part = PartRef(
+            vesselId: vessel.id, documentId: doc.id, partNumber: "18-6342",
+            name: "Impeller kit", provenance: Provenance(documentId: doc.id, page: 1, quote: "P/N 18-6342"),
+            category: "Engine"
+        )
+        try await repo.insert(part)
+
+        var edited = part
+        edited.documentId = nil
+        edited.partNumber = "18-6094"
+        edited.name = "Thermostat"
+        edited.systemId = system.id
+        edited.provenance = nil
+        edited.category = "Hull"
+        #expect(try await repo.update(edited))
+
+        let fetched = try await repo.fetch(id: part.id)
+        // `==` ignores `category` (interchange-round-trip rule) — the
+        // storage-local field is asserted separately.
+        #expect(fetched == edited)
+        #expect(fetched?.category == "Hull")
+        // A move to another vessel's id keeps the row keyed by id.
+        edited.documentId = nil
+        edited.vesselId = otherVessel.id
+        #expect(try await repo.update(edited))
+        #expect(try await repo.list(vesselID: vessel.id).isEmpty)
+        #expect(try await repo.list(vesselID: otherVessel.id).map(\.id) == [part.id])
+        // Unknown id: false, nothing written.
+        #expect(try await repo.update(PartRef(id: UUID(), vesselId: vessel.id)) == false)
+    }
+
     @Test("match upsert on a pair updates method/score/confirmed; pair fetch works")
     func matchUpsert() async throws {
         let db = try await migratedMemoryDB()

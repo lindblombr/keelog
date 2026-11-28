@@ -1,10 +1,14 @@
+import AppKit
 import KeelogDomain
 import SwiftUI
 
 /// The Parts pane: the selected boat's parts index with a search box
 /// (part number or description), a row of category chips built from the
 /// categories the data actually has, and a table of part number,
-/// description, category, system and where each part came from. The
+/// description, category, system, the day it was last replaced (from
+/// confirmed work) and where each part came from. Rows select (⌘/⇧-click,
+/// multi) and carry a context menu: Edit…, Delete with confirmation, and
+/// "Search This Part Online…" through the default browser. The
 /// filtering/sorting lives in `PartsViewModel`; this only renders.
 ///
 /// The view-model is owned here rather than in `AppContainer`: the
@@ -33,7 +37,8 @@ struct PartsListView: View {
                     systems: container.systems,
                     vessels: container.vessels,
                     settings: container.settings,
-                    documents: container.documents
+                    documents: container.documents,
+                    workItems: container.workItems
                 )
             }
             await vm?.load()
@@ -60,6 +65,32 @@ extension PartsListView {
             "Showing \(shown) of \(total) part\(total == 1 ? "" : "s")"
         }
 
+        // Row context menu + delete confirmation (plain boat-owner words).
+        static let editAction = "Edit…"
+        static let deleteAction = "Delete"
+        static let cancelDelete = "Cancel"
+        static let searchOnlineAction = "Search This Part Online…"
+
+        /// One part is named by what it is; many are named by their count.
+        static func deleteTitle(count: Int, partName: String?, partNumber: String?) -> String {
+            guard count == 1 else { return "Delete \(count) parts?" }
+            let name = partName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            let number = partNumber?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            if !name.isEmpty { return "Delete “\(name)”?" }
+            if !number.isEmpty { return "Delete part \(number)?" }
+            return "Delete this part?"
+        }
+
+        /// Says exactly what vanishes and what does not — deleting here
+        /// never touches logged work (parts_index rows only).
+        static func deleteMessage(count: Int, vesselName: String?) -> String {
+            let boat = vesselName?.trimmingCharacters(in: .whitespacesAndNewlines).nonEmpty
+                ?? "the boat"
+            let possessive = boat.hasSuffix("s") ? boat + "’" : boat + "’s"
+            return "Removes \(count) part\(count == 1 ? "" : "s") from \(possessive) parts list. "
+                + "Your logged work and history are untouched."
+        }
+
         // Empty states (plain language, no jargon).
         static let noBoatsTitle = "No boats yet"
         static let noBoatsNote =
@@ -77,6 +108,13 @@ extension PartsListView {
 /// decisions (what matches, what bucket, what order) were already made.
 private struct PartsPane: View {
     @Bindable var vm: PartsViewModel
+
+    /// The one row whose Edit… sheet is open (nil = closed).
+    @State private var partToEdit: PartRow?
+    /// Rows the confirmation dialog is about to name, kept until the
+    /// user answers so the copy stays truthful while it's up.
+    @State private var deleteCandidates: [PartRow] = []
+    @State private var showDeleteConfirm = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -220,8 +258,11 @@ private struct PartsPane: View {
     /// A real `Table` (macOS): aligned, resizable, virtualized columns —
     /// thousands of parts stay a proper grid instead of drifting rows.
     /// Order is owned by `PartsViewModel`; the table only renders it.
+    /// Multi-selection feeds the context menu (Edit/Delete/Search online),
+    /// the Delete key and the confirmation dialog; the selection set is
+    /// the VM's, so it survives reloads.
     private var table: some View {
-        Table(vm.filteredRows) {
+        Table(vm.filteredRows, selection: $vm.selection) {
             TableColumn("Part number") { row in
                 Text(row.part.partNumber ?? PartsListView.Copy.noValue)
                     .font(.body.monospaced())
@@ -246,6 +287,13 @@ private struct PartsPane: View {
                     .lineLimit(1)
             }
             .width(min: 80, ideal: 130)
+            TableColumn("Last replaced") { row in
+                Text(lastReplacedText(row))
+                    .foregroundStyle(row.lastReplaced == nil ? .secondary : .primary)
+                    .lineLimit(1)
+                    .accessibilityIdentifier("parts-last-replaced-\(row.id.uuidString)")
+            }
+            .width(min: 100, ideal: 130)
             TableColumn("Source") { row in
                 Text(sourceText(row))
                     .foregroundStyle(row.sourceName != nil ? .primary : .secondary)
@@ -255,6 +303,91 @@ private struct PartsPane: View {
             .width(min: 120, ideal: 190)
         }
         .accessibilityIdentifier("parts-list")
+        .contextMenu(forSelectionType: PartRow.ID.self) { ids in
+            rowMenu(ids)
+        } primaryAction: { ids in
+            // Double-click a single selected row = Edit… (Finder habit).
+            if ids.count == 1, let row = visibleRow(for: ids) { partToEdit = row }
+        }
+        .onDeleteCommand {
+            // Keyboard Delete on the focused table — same confirmation.
+            requestDelete(vm.filteredRows.filter { vm.selection.contains($0.id) })
+        }
+        .sheet(item: $partToEdit) { row in
+            PartEditSheet(vm: vm, part: row.part)
+        }
+        .alert(
+            deleteTitle, isPresented: $showDeleteConfirm
+        ) {
+            Button(PartsListView.Copy.deleteAction, role: .destructive) {
+                let ids = deleteCandidates.map(\.id)
+                deleteCandidates = []
+                Task { await vm.deleteParts(ids: ids) }
+            }
+            Button(PartsListView.Copy.cancelDelete, role: .cancel) {
+                deleteCandidates = []
+            }
+        } message: {
+            Text(deleteMessage)
+        }
+    }
+
+    /// Context menu for the current selection. Edit and online search
+    /// speak about one part at a time; Delete handles any count.
+    @ViewBuilder
+    private func rowMenu(_ ids: Set<UUID>) -> some View {
+        let rows = vm.filteredRows.filter { ids.contains($0.id) }
+        Button(PartsListView.Copy.editAction) {
+            if rows.count == 1, let row = rows.first { partToEdit = row }
+        }
+        .disabled(rows.count != 1)
+        .accessibilityIdentifier("parts-rowmenu-edit")
+
+        Button(PartsListView.Copy.deleteAction) { requestDelete(rows) }
+            .disabled(rows.isEmpty)
+            .accessibilityIdentifier("parts-rowmenu-delete")
+
+        Divider()
+
+        Button(PartsListView.Copy.searchOnlineAction) {
+            if let part = rows.first?.part,
+               let url = PartsViewModel.onlineSearchURL(for: part) {
+                NSWorkspace.shared.open(url)  // the user's default browser
+            }
+        }
+        .disabled(rows.count != 1 || searchableURL(rows.first?.part) == nil)
+        .accessibilityIdentifier("parts-rowmenu-search-online")
+    }
+
+    private func requestDelete(_ rows: [PartRow]) {
+        guard !rows.isEmpty else { return }
+        deleteCandidates = rows
+        showDeleteConfirm = true
+    }
+
+    private func searchableURL(_ part: PartRef?) -> URL? {
+        part.flatMap { PartsViewModel.onlineSearchURL(for: $0) }
+    }
+
+    private func visibleRow(for ids: Set<UUID>) -> PartRow? {
+        vm.filteredRows.first { ids.contains($0.id) }
+    }
+
+    /// Confirmation copy names exactly what is about to vanish — one
+    /// part by what it is, several by how many.
+    private var deleteTitle: String {
+        PartsListView.Copy.deleteTitle(
+            count: deleteCandidates.count,
+            partName: deleteCandidates.count == 1 ? deleteCandidates.first?.part.name : nil,
+            partNumber: deleteCandidates.count == 1 ? deleteCandidates.first?.part.partNumber : nil
+        )
+    }
+
+    private var deleteMessage: String {
+        PartsListView.Copy.deleteMessage(
+            count: deleteCandidates.count,
+            vesselName: vm.selectedVesselName
+        )
     }
 
     /// A part with no source link was added by hand; one whose document
@@ -270,6 +403,23 @@ private struct PartsPane: View {
         let trimmed = row.part.category?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         return trimmed.isEmpty ? PartsListView.Copy.noValue : trimmed
     }
+
+    /// The day the part was last put in by confirmed work ("—" when no
+    /// confirmed work names its number). `performed_on` is stored as a
+    /// UTC day, so — same as the History rows — format in UTC or the
+    /// date could show one day early.
+    private func lastReplacedText(_ row: PartRow) -> String {
+        guard let day = row.lastReplaced else { return PartsListView.Copy.noValue }
+        let formatter = DateFormatter()
+        formatter.dateFormat = "MMM d, yyyy"
+        formatter.timeZone = TimeZone(identifier: "UTC")
+        return formatter.string(from: day)
+    }
+}
+
+private extension String {
+    /// The trimmed text, or nil when it's only whitespace.
+    var nonEmpty: String? { isEmpty ? nil : self }
 }
 
 

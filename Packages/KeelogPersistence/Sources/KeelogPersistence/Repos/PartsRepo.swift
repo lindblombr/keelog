@@ -24,6 +24,25 @@ public struct PartsRepo: Sendable {
         return part
     }
 
+    /// Full-row update keyed on `id`; false when the row is gone
+    /// (mirrors `DocumentRepo.update`). Every stored column is rewritten
+    /// from the passed value, `category` included — it is storage-local
+    /// (absent from the interchange JSON) but must persist like the rest.
+    @discardableResult
+    public func update(_ part: PartRef) async throws -> Bool {
+        return try await db.runReturningChanges(
+            "UPDATE parts_index SET vessel_id = ?, document_id = ?, part_number = ?,"
+                + " name = ?, system_id = ?, provenance = ?, category = ? WHERE id = ?;",
+            params: [
+                part.vesselId.uuidString, part.documentId?.uuidString, part.partNumber,
+                part.name, part.systemId?.uuidString,
+                try StoredJSON.encodeProvenance(part.provenance),
+                part.category,
+                part.id.uuidString,
+            ]
+        ) > 0
+   }
+
     public func fetch(id: UUID) async throws -> PartRef? {
         let row = try await db.rows(
             "SELECT " + Self.columns + " FROM parts_index WHERE id = ?;",
