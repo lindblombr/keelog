@@ -217,87 +217,59 @@ private struct PartsPane: View {
         }
     }
 
+    /// A real `Table` (macOS): aligned, resizable, virtualized columns —
+    /// thousands of parts stay a proper grid instead of drifting rows.
+    /// Order is owned by `PartsViewModel`; the table only renders it.
     private var table: some View {
-        VStack(spacing: 0) {
-            PartsTableHeader()
-            List {
-                ForEach(vm.filteredRows) { row in
-                    PartsRowView(row: row)
-                        .accessibilityIdentifier("parts-row-\(row.id.uuidString)")
-                }
+        Table(vm.filteredRows) {
+            TableColumn("Part number") { row in
+                Text(row.part.partNumber ?? PartsListView.Copy.noValue)
+                    .font(.body.monospaced())
+                    .foregroundStyle(row.part.partNumber == nil ? .secondary : .primary)
             }
-            .accessibilityIdentifier("parts-list")
+            .width(min: 110, ideal: 150)
+            TableColumn("Description") { row in
+                Text(row.part.name ?? PartsListView.Copy.noValue)
+                    .foregroundStyle(row.part.name == nil ? .secondary : .primary)
+                    .lineLimit(1)
+            }
+            .width(min: 180, ideal: 380)
+            TableColumn("Category") { row in
+                Text(categoryText(row))
+                    .foregroundStyle(row.part.category == nil ? .secondary : .primary)
+                    .lineLimit(1)
+            }
+            .width(min: 80, ideal: 110)
+            TableColumn("System") { row in
+                Text(row.systemName ?? PartsListView.Copy.noValue)
+                    .foregroundStyle(row.systemName == nil ? .secondary : .primary)
+                    .lineLimit(1)
+            }
+            .width(min: 80, ideal: 130)
+            TableColumn("Source") { row in
+                Text(sourceText(row))
+                    .foregroundStyle(row.sourceName != nil ? .primary : .secondary)
+                    .lineLimit(1)
+                    .accessibilityIdentifier("parts-source-\(row.id.uuidString)")
+            }
+            .width(min: 120, ideal: 190)
         }
-    }
-}
-
-/// Column header for the parts table.
-private struct PartsTableHeader: View {
-    var body: some View {
-        HStack(spacing: 10) {
-            Text("Part number").frame(width: 140, alignment: .leading)
-            Text("Description")
-            Text("Category").frame(width: 110, alignment: .leading)
-            Text("System").frame(width: 130, alignment: .leading)
-            Text("Source").frame(width: 170, alignment: .leading)
-        }
-        .font(.caption.weight(.semibold))
-        .foregroundStyle(.secondary)
-        .padding(.horizontal, 12)
-        .padding(.vertical, 5)
-        .background(.bar)
-        .accessibilityIdentifier("parts-table-header")
-    }
-}
-
-/// One part: number (or an em dash when it has none), description,
-/// category, system name, and where it came from — the manual's file
-/// name, "Added by hand", or "Unknown" when the source document is gone.
-private struct PartsRowView: View {
-    let row: PartRow
-
-    var body: some View {
-        HStack(spacing: 10) {
-            Text(row.part.partNumber ?? PartsListView.Copy.noValue)
-                .font(.body.monospaced())
-                .foregroundStyle(row.part.partNumber == nil ? .secondary : .primary)
-                .lineLimit(1)
-                .frame(width: 140, alignment: .leading)
-            Text(row.part.name ?? PartsListView.Copy.noValue)
-                .foregroundStyle(row.part.name == nil ? .secondary : .primary)
-                .lineLimit(1)
-            Text(categoryText)
-                .font(.caption)
-                .padding(.horizontal, 6).padding(.vertical, 2)
-                .background(.quaternary.opacity(0.6), in: Capsule())
-                .frame(width: 110, alignment: .leading)
-            Text(row.systemName ?? PartsListView.Copy.noValue)
-                .foregroundStyle(row.systemName == nil ? .secondary : .primary)
-                .lineLimit(1)
-                .frame(width: 130, alignment: .leading)
-            Text(sourceText)
-                .font(.caption)
-                .foregroundStyle(resolvedSource ? .primary : .secondary)
-                .lineLimit(1)
-                .frame(width: 170, alignment: .leading)
-                .accessibilityIdentifier("parts-source-\(row.id.uuidString)")
-        }
-        .padding(.vertical, 2)
-    }
-
-    private var categoryText: String {
-        let trimmed = row.part.category?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return trimmed.isEmpty ? PartsListView.Copy.noValue : trimmed
+        .accessibilityIdentifier("parts-list")
     }
 
     /// A part with no source link was added by hand; one whose document
     /// row no longer exists says "Unknown" rather than naming a guess.
-    private var sourceText: String {
+    private func sourceText(_ row: PartRow) -> String {
         if let name = row.sourceName { return name }
         return row.part.documentId == nil
             ? PartsListView.Copy.addedByHand
             : PartsListView.Copy.unknownSource
     }
 
-    private var resolvedSource: Bool { row.sourceName != nil }
+    private func categoryText(_ row: PartRow) -> String {
+        let trimmed = row.part.category?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return trimmed.isEmpty ? PartsListView.Copy.noValue : trimmed
+    }
 }
+
+
