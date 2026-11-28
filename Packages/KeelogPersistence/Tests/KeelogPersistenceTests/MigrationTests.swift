@@ -143,6 +143,11 @@ private let expectedTables: [(table: String, columns: [Spec])] = [
         col("system_id", "TEXT"),
         col("provenance", "TEXT"),
         col("category", "TEXT"),
+        // SchemaV6: additive ALTERs land physically last, storage-local.
+        col("notes", "TEXT"),
+        col("notes_draft", "TEXT"),
+        col("offers_json", "TEXT"),
+        col("offers_at", "TEXT"),
     ]),
     ("matches", [
         col("id", "TEXT", pk: 1),
@@ -217,15 +222,15 @@ private func tableInfo(_ db: SQLDB, _ table: String) async throws -> [Spec] {
 
 // MARK: - Tests
 
-@Test("migrate v0→v5: version stamped, 16 tables, created_at ISO-8601 UTC")
+@Test("migrate v0→v6: version stamped, 16 tables, created_at ISO-8601 UTC")
 func migrateFreshDatabaseToV1() async throws {
     let db = try SQLDB.openMemory()
     #expect(try await db.currentSchemaVersion() == 0)
 
     let applied = try await db.migrate()
-    #expect(applied == [1, 2, 3, 4, 5])
-    #expect(try await db.currentSchemaVersion() == 5)
-    #expect(try await db.scalar("SELECT value FROM meta WHERE key = 'schema_version';") == .text("5"))
+    #expect(applied == [1, 2, 3, 4, 5, 6])
+    #expect(try await db.currentSchemaVersion() == 6)
+    #expect(try await db.scalar("SELECT value FROM meta WHERE key = 'schema_version';") == .text("6"))
 
     // created_at stamped on first migration, ISO-8601 UTC.
     let created = textOf(try await db.scalar("SELECT value FROM meta WHERE key = 'created_at';"))
@@ -237,7 +242,7 @@ func migrateFreshDatabaseToV1() async throws {
     #expect(createdValue.hasSuffix("Z"))
 
     // Exact table set (§5 has 14 tables at v1 + learned_chunks at v2
-    // + provider_call_log at v4 = 16; v5 only adds columns).
+    // + provider_call_log at v4 = 16; v5/v6 only add columns).
     let names = try await db
         .query("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name;")
         .compactMap { $0.first?.textValue }
@@ -245,7 +250,7 @@ func migrateFreshDatabaseToV1() async throws {
 
     // Migrations are idempotent: a second pass applies nothing.
     #expect(try await db.migrate().isEmpty)
-    #expect(try await db.currentSchemaVersion() == 5)
+    #expect(try await db.currentSchemaVersion() == 6)
     try await db.close()
 }
 
@@ -392,8 +397,8 @@ func failedMigrationRollsBack() async throws {
     }
     #expect(try await db.currentSchemaVersion() == 0)
     #expect(try await db.tableExists("ok") == false) // DDL inside the txn undone
-    // The real registry can still land cleanly afterwards (v1 → v3).
-    #expect(try await db.migrate() == [1, 2, 3, 4, 5])
+    // The real registry can still land cleanly afterwards (v1 → v6).
+    #expect(try await db.migrate() == [1, 2, 3, 4, 5, 6])
     try await db.close()
 }
 
@@ -434,7 +439,7 @@ func v1FileUpgradesToV2WithLiveData() async throws {
 
     // Re-open with the full registry: only v2 applies, the row survives.
     let db2 = try SQLDB(fileURL: url)
-    #expect(try await db2.migrate() == [2, 3, 4, 5])
+    #expect(try await db2.migrate() == [2, 3, 4, 5, 6])
     let fetched = try await HourRepo(db: db2).fetch(id: readingID)
     #expect(fetched?.hours == 123.5)
     #expect(fetched?.documentId == nil)
@@ -453,7 +458,7 @@ func migratedFileDatabaseReopensByteStable() async throws {
     // WAL is persistent in the file header once set (§5 line 114).
     #expect(try await db.scalar("PRAGMA journal_mode;") == .text("wal"))
     #expect(try await db.scalar("PRAGMA foreign_keys;") == .int(1))
-    #expect(try await db.migrate() == [1, 2, 3, 4, 5])
+    #expect(try await db.migrate() == [1, 2, 3, 4, 5, 6])
     // Write a row so the file is not a pristine empty schema, then close.
     try await insertVessel(db, id: "fixture-vessel")
     try await db.close()
@@ -465,12 +470,50 @@ func migratedFileDatabaseReopensByteStable() async throws {
 
     // Re-open, re-run migrate (must be a pure no-op), close: byte-stable.
     let db2 = try SQLDB(fileURL: url)
-    #expect(try await db2.currentSchemaVersion() == 5)
+    #expect(try await db2.currentSchemaVersion() == 6)
     #expect(try await db2.migrate().isEmpty)
     #expect(try await db2.scalar("PRAGMA integrity_check;") == .text("ok"))
     #expect(try await db2.scalar("SELECT name FROM vessels WHERE id = 'fixture-vessel';") == .text("Test Boat"))
     try await db2.close()
     #expect(try sha256(of: url) == hashAfterCreate, "re-opening + no-op migrate changed file bytes")
+}
+
+@Test("SchemaV6 is a pure ADD: a v5 part row survives, new columns read nil")
+func v5FileUpgradesToV6WithLiveData() async throws {
+    let db = try SQLDB.openMemory()
+    // Land exactly v5, then plant a parts row with the exact v5 column
+    // list — precisely what a pre-v6 build would have written (PartsRepo
+    // itself now knows the v6 column list, so it cannot be the fixture).
+    #expect(try await db.migrate(upTo: 5) == [1, 2, 3, 4, 5])
+    let vesselID = UUID()
+    _ = try await VesselRepo(db: db).insert(Vessel(id: vesselID, name: "Time Capsule"))
+    let partID = UUID()
+    try await db.run(
+        "INSERT INTO parts_index(id, vessel_id, document_id, part_number, name,"
+            + " system_id, provenance, category) VALUES(?, ?, ?, ?, ?, ?, ?, ?);",
+        params: [
+            partID.uuidString, vesselID.uuidString, nil as String?,
+            "18-6342", "Impeller kit", nil as String?, nil as String?, "Engine",
+        ]
+    )
+    // The full registry now applies only v6; the row survives intact.
+    #expect(try await db.migrate() == [6])
+    #expect(try await db.currentSchemaVersion() == 6)
+    let fetched = try await PartsRepo(db: db).fetch(id: partID)
+    #expect(fetched?.partNumber == "18-6342")
+    #expect(fetched?.category == "Engine")
+    #expect(fetched?.notes == nil)
+    #expect(fetched?.notesDraft == nil)
+    #expect(fetched?.offersJSON == nil)
+    #expect(fetched?.offersAt == nil)
+    // And the new columns are writable through the repo path.
+    var updated = try #require(fetched)
+    updated.offersJSON = "[]"
+    updated.offersAt = KeelogDate.parseDateTime("2026-11-27T00:00:00Z")
+    #expect(try await PartsRepo(db: db).update(updated))
+    #expect(try await PartsRepo(db: db).fetch(id: partID)?.offersAt
+        == KeelogDate.parseDateTime("2026-11-27T00:00:00Z"))
+    try await db.close()
 }
 
 private func sha256(of url: URL) throws -> String {

@@ -43,6 +43,10 @@ final class AppContainer {
     let providerSettings: ProviderSettingsService
     let jobQueue: JobQueue
     let intake: ImportPipeline
+    /// SchemaV6 wave: the Parts pane's offers reader (web-gated, call-log
+    /// recorded). Built in `bootstrap`; the Parts view injects it into
+    /// its view-model alongside `jobQueue`.
+    let partResearch: PartResearch
 
     /// Feature view-models (MainActor @Observable per §13).
     let intakeVM: IntakeViewModel
@@ -220,6 +224,26 @@ final class AppContainer {
             }
         )
         await jobQueue.register(kind: .scheduleLookup, handler: ScheduleLookup.jobHandler(lookup))
+        // SchemaV6 wave: part web research. The interactive offers reader
+        // is built from the SAME plan builder the jobs use (same helper
+        // resolution, same call-log wrapper, same backoff surface); the
+        // low-priority `partEnrich` handler drafts part descriptions into
+        // `notes_draft` only. Registered BEFORE resumeAll (WI-007).
+        let partResearch = PartResearch(
+            parts: parts,
+            provider: {
+                guard let plan = await planProvider(.partOffers) else { return nil }
+                return .init(client: plan.client, capabilities: plan.capabilities)
+            }
+        )
+        let enricher = PartEnrichPipeline(
+            deps: .init(parts: parts, vessels: vessels),
+            provider: {
+                guard let plan = await planProvider(.partEnrich) else { return nil }
+                return .init(client: plan.client, capabilities: plan.capabilities)
+            }
+        )
+        await jobQueue.register(kind: .partEnrich, handler: PartEnrich.jobHandler(enricher))
         _ = try await jobQueue.resumeAll()
 
         let intake = ImportPipeline(
@@ -237,7 +261,7 @@ final class AppContainer {
             invoices: invoices, workItems: workItems, hours: hours,
             maintenance: maintenance, parts: parts, matches: matches, chunks: chunks,
             documentStore: documentStore, providerSettings: providerSettings,
-            jobQueue: jobQueue, intake: intake, costGuard: costGuard,
+            jobQueue: jobQueue, intake: intake, partResearch: partResearch, costGuard: costGuard,
             callLog: callLog, waits: waits,
             manualProvider: manualProvider
         )
@@ -376,6 +400,7 @@ final class AppContainer {
         providerSettings: ProviderSettingsService,
         jobQueue: JobQueue,
         intake: ImportPipeline,
+        partResearch: PartResearch,
         costGuard: CostGuardPromptCenter,
         callLog: CallLogRepo,
         waits: HelperWaitCenter,
@@ -401,6 +426,7 @@ final class AppContainer {
         self.providerSettings = providerSettings
         self.jobQueue = jobQueue
         self.intake = intake
+        self.partResearch = partResearch
         self.costGuard = costGuard
         self.intakeVM = IntakeViewModel(intake: intake)
         self.jobsVM = JobsViewModel(jobQueue: jobQueue, waits: waits)

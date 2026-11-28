@@ -8,17 +8,21 @@ public struct PartsRepo: Sendable {
     public init(db: SQLDB) { self.db = db }
 
     private static let columns =
-        "id, vessel_id, document_id, part_number, name, system_id, provenance, category"
+        "id, vessel_id, document_id, part_number, name, system_id, provenance, category,"
+            + " notes, notes_draft, offers_json, offers_at"
 
     @discardableResult
     public func insert(_ part: PartRef) async throws -> PartRef {
         try await db.run(
             "INSERT INTO parts_index(id, vessel_id, document_id, part_number, name, system_id,"
-                + " provenance, category) VALUES(?, ?, ?, ?, ?, ?, ?, ?);",
+                + " provenance, category, notes, notes_draft, offers_json, offers_at)"
+                + " VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);",
             params: [
                 part.id.uuidString, part.vesselId.uuidString, part.documentId?.uuidString,
                 part.partNumber, part.name, part.systemId?.uuidString,
                 try StoredJSON.encodeProvenance(part.provenance), part.category,
+                part.notes, part.notesDraft, part.offersJSON,
+                part.offersAt.map(KeelogDate.formatDateTime),
             ]
         )
         return part
@@ -26,18 +30,22 @@ public struct PartsRepo: Sendable {
 
     /// Full-row update keyed on `id`; false when the row is gone
     /// (mirrors `DocumentRepo.update`). Every stored column is rewritten
-    /// from the passed value, `category` included — it is storage-local
-    /// (absent from the interchange JSON) but must persist like the rest.
+    /// from the passed value, the storage-local ones (`category`, the
+    /// SchemaV6 notes/offers columns) included — they are absent from the
+    /// interchange JSON but must persist like the rest.
     @discardableResult
     public func update(_ part: PartRef) async throws -> Bool {
         return try await db.runReturningChanges(
             "UPDATE parts_index SET vessel_id = ?, document_id = ?, part_number = ?,"
-                + " name = ?, system_id = ?, provenance = ?, category = ? WHERE id = ?;",
+                + " name = ?, system_id = ?, provenance = ?, category = ?, notes = ?,"
+                + " notes_draft = ?, offers_json = ?, offers_at = ? WHERE id = ?;",
             params: [
                 part.vesselId.uuidString, part.documentId?.uuidString, part.partNumber,
                 part.name, part.systemId?.uuidString,
                 try StoredJSON.encodeProvenance(part.provenance),
                 part.category,
+                part.notes, part.notesDraft, part.offersJSON,
+                part.offersAt.map(KeelogDate.formatDateTime),
                 part.id.uuidString,
             ]
         ) > 0
@@ -110,7 +118,11 @@ public struct PartsRepo: Sendable {
             name: try row.optionalText("name", rowID: rowID),
             systemId: try row.optionalUUID("system_id", rowID: rowID),
             provenance: try row.optionalProvenance("provenance", rowID: rowID),
-            category: try row.optionalText("category", rowID: rowID)
+            category: try row.optionalText("category", rowID: rowID),
+            notes: try row.optionalText("notes", rowID: rowID),
+            notesDraft: try row.optionalText("notes_draft", rowID: rowID),
+            offersJSON: try row.optionalText("offers_json", rowID: rowID),
+            offersAt: try row.optionalDateTime("offers_at", rowID: rowID)
         )
     }
 }

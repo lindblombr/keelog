@@ -38,7 +38,9 @@ struct PartsListView: View {
                     vessels: container.vessels,
                     settings: container.settings,
                     documents: container.documents,
-                    workItems: container.workItems
+                    workItems: container.workItems,
+                    jobQueue: container.jobQueue,
+                    research: container.partResearch
                 )
             }
             await vm?.load()
@@ -70,6 +72,12 @@ extension PartsListView {
         static let deleteAction = "Delete"
         static let cancelDelete = "Cancel"
         static let searchOnlineAction = "Search This Part Online…"
+        // SchemaV6 wave: web offers + suggested descriptions. Help is
+        // attributed to "the web" — never to internals (design §3).
+        static let detailsAction = "Notes & Offers…"
+        static let findOffersAction = "Find Offers Online…"
+        static let suggestDescriptionAction = "Suggest Description…"
+        static let catchUpAction = "Catch Up Descriptions"
 
         /// One part is named by what it is; many are named by their count.
         static func deleteTitle(count: Int, partName: String?, partNumber: String?) -> String {
@@ -104,6 +112,11 @@ extension PartsListView {
     }
 }
 
+/// Sheet-routing wrapper: the part whose Notes & Offers sheet is open.
+struct PartDetailsTarget: Identifiable, Hashable {
+    let id: UUID
+}
+
 /// The rendered pane. Takes the view-model as a plain observable — all
 /// decisions (what matches, what bucket, what order) were already made.
 private struct PartsPane: View {
@@ -115,6 +128,9 @@ private struct PartsPane: View {
     /// user answers so the copy stays truthful while it's up.
     @State private var deleteCandidates: [PartRow] = []
     @State private var showDeleteConfirm = false
+    /// Whose Notes & Offers sheet is open (nil = closed). Wraps the id
+    /// because `UUID` isn't `Identifiable` in this toolchain.
+    @State private var detailsTarget: PartDetailsTarget?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -144,6 +160,14 @@ private struct PartsPane: View {
                     .accessibilityIdentifier("parts-vessel-picker")
                 }
                 Spacer()
+                // Catch-up sweep for suggested descriptions: queued here,
+                // run one-at-a-time in the background; the Jobs panel
+                // shows each one. Disabled while nothing qualifies.
+                Button(PartsListView.Copy.catchUpAction) {
+                    Task { await vm.catchUpDescriptions() }
+                }
+                .disabled(!vm.canCatchUpDescriptions || vm.isLoading)
+                .accessibilityIdentifier("parts-catch-up")
                 if vm.isLoading { ProgressView().controlSize(.small) }
             }
             HStack(spacing: 10) {
@@ -316,6 +340,9 @@ private struct PartsPane: View {
         .sheet(item: $partToEdit) { row in
             PartEditSheet(vm: vm, part: row.part)
         }
+        .sheet(item: $detailsTarget) { target in
+            PartDetailsSheet(vm: vm, partID: target.id)
+        }
         .alert(
             deleteTitle, isPresented: $showDeleteConfirm
         ) {
@@ -357,6 +384,37 @@ private struct PartsPane: View {
         }
         .disabled(rows.count != 1 || searchableURL(rows.first?.part) == nil)
         .accessibilityIdentifier("parts-rowmenu-search-online")
+
+        Divider()
+
+        Button(PartsListView.Copy.detailsAction) {
+            if let row = rows.first { detailsTarget = PartDetailsTarget(id: row.id) }
+        }
+        .disabled(rows.count != 1)
+        .accessibilityIdentifier("parts-rowmenu-details")
+
+        // Opens the details sheet right away (it carries the spinner),
+        // then asks the web — results land under the unverified stamp.
+        Button(PartsListView.Copy.findOffersAction) {
+            if let part = rows.first?.part {
+                detailsTarget = PartDetailsTarget(id: part.id)
+                Task { await vm.findOffers(for: part) }
+            }
+        }
+        .disabled(
+            rows.count != 1 || vm.researchingOffers
+                || !vm.offersReaderAvailable
+                || searchableURL(rows.first?.part) == nil
+        )
+        .accessibilityIdentifier("parts-rowmenu-find-offers")
+
+        Button(PartsListView.Copy.suggestDescriptionAction) {
+            if let part = rows.first?.part {
+                Task { await vm.suggestDescription(for: part) }
+            }
+        }
+        .disabled(rows.count != 1)
+        .accessibilityIdentifier("parts-rowmenu-suggest-description")
     }
 
     private func requestDelete(_ rows: [PartRow]) {

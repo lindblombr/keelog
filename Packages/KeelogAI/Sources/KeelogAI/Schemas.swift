@@ -165,3 +165,48 @@ public enum MatchSuggestSchema {
         ])
     )
 }
+
+/// Curated web offers for one exact part (schema v6 wave, App Parts
+/// pane "Find Offers Online…"): `{offers:[{retailer,title,price?,
+/// availability?,url?}]}`. `retailer` + `title` are the required spine
+/// (an offer you cannot name or attribute is no offer); price and
+/// availability are free text **as the page prints them** — never
+/// parsed numbers, because the App shows them with a "Keelog can't
+/// verify" stamp, not as bookkeeping. `url` is the honest trail back to
+/// the listing. An empty list is a valid, expected answer.
+public enum PartOffersSchema {
+    public static let schema = JSONSchema(
+        name: "part_offers",
+        description: "Current retail offers seen on the web for one exact boat part",
+        root: Schema.object([
+            ("offers", Schema.array(of: Schema.object([
+                ("retailer", Schema.string("Shop or seller name, plainly")),
+                ("title", Schema.string("Product listing title as the page prints it")),
+                ("price", Schema.nullable(Schema.string(
+                    "Price exactly as printed, e.g. \"$34.99\"; null when unstated"))),
+                ("availability", Schema.nullable(Schema.string(
+                    "Stock wording as printed, e.g. \"In stock\"; null when unstated"))),
+                ("url", Schema.nullable(Schema.string(
+                    "Page the offer was read from; null when the page gave none"))),
+            ]), "Offers actually found; empty when the search turned up none")),
+        ])
+    )
+}
+
+/// Plain-language part description (schema v6 wave, low-priority
+/// `partEnrich` job): `{notes}`. One owner's-manual-style paragraph —
+/// what the part is, where it usually lives, how it's typically
+/// serviced, one tip. The job writes the answer ONLY to
+/// `parts_index.notes_draft` (suggested, never adopted).
+public enum PartEnrichSchema {
+    public static let schema = JSONSchema(
+        name: "part_enrich",
+        description: "One short plain-language description of a boat part for its owner",
+        root: Schema.object([
+            ("notes", Schema.string(
+                "A few short plain sentences: what this part is, where it usually "
+                + "lives on a boat like this one, how it is typically replaced or "
+                + "serviced, and one maintenance tip")),
+        ])
+    )
+}

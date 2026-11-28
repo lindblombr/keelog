@@ -1,6 +1,7 @@
 import Foundation
 import KeelogDomain
 import KeelogPersistence
+import KeelogPipelines
 import Observation
 
 /// Which category chip is selected in the Parts list. `.category` carries
@@ -48,6 +49,12 @@ final class PartsViewModel {
     private let settings: SettingsRepo
     private let documents: DocumentRepo
     private let workItems: WorkItemRepo
+    /// The app's job queue (nil in bare test wiring). Only used for
+    /// `partEnrich` — "Suggest Description…" and the catch-up button.
+    private let jobQueue: JobQueue?
+    /// The web offers reader (nil until the container wires it). The VM
+    /// owns the interactive flow state; the pipelines type owns the call.
+    private let research: PartResearch?
 
     // MARK: - Loaded state
 
@@ -74,6 +81,12 @@ final class PartsViewModel {
     /// remain visible; `deleteParts` prunes what it removes.
     var selection: Set<UUID> = []
 
+    /// True while a "Find Offers Online…" call is in flight (spinner).
+    private(set) var researchingOffers = false
+    /// The honest reason the last offers run saved nothing (nil = keep
+    /// quiet). The details sheet words it; the raw error stays in the log.
+    private(set) var researchMessage: String?
+
     // MARK: - Controls
 
     var searchText = ""
@@ -85,7 +98,9 @@ final class PartsViewModel {
         vessels: VesselRepo,
         settings: SettingsRepo,
         documents: DocumentRepo,
-        workItems: WorkItemRepo
+        workItems: WorkItemRepo,
+        jobQueue: JobQueue? = nil,
+        research: PartResearch? = nil
     ) {
         self.parts = parts
         self.systems = systems
@@ -93,6 +108,8 @@ final class PartsViewModel {
         self.settings = settings
         self.documents = documents
         self.workItems = workItems
+        self.jobQueue = jobQueue
+        self.research = research
     }
 
     var hasVessels: Bool { !vesselsList.isEmpty }
@@ -225,6 +242,119 @@ final class PartsViewModel {
         components.path = "/"
         components.queryItems = [URLQueryItem(name: "q", value: query)]
         return components.url
+    }
+
+    // MARK: - Web offers (interactive "Find Offers Online…")
+
+    /// Run the offers reader for one part. Spinner on while it works;
+    /// a good run lands `offersJSON`/`offersAt` on the part (stored by
+    /// the pipelines type) and refetches; anything else saves nothing
+    /// and leaves `researchMessage` with the real reason to show.
+    func findOffers(for part: PartRef) async {
+        guard let research, !researchingOffers else { return }
+        researchingOffers = true
+        researchMessage = nil
+        defer { researchingOffers = false }
+        let systemName = part.systemId.flatMap { id in
+            boatSystems.first { $0.id == id }?.name
+        }
+        let outcome = await research.findOffers(
+            for: part, systemName: systemName, vesselName: selectedVesselName
+        )
+        switch outcome {
+        case .stored:
+            await reload()
+        case .unavailable(let reason):
+            researchMessage = reason
+        }
+    }
+
+    /// The stored offer list of a part, decoded for display. Invalid or
+    /// missing JSON reads as "no offers to show" — the sheet words the
+    /// stamp honestly rather than showing half-read rows.
+    static func storedOffers(in part: PartRef) -> [PartOffer] {
+        guard let json = part.offersJSON, let data = json.data(using: .utf8) else { return [] }
+        return (try? JSONDecoder().decode([PartOffer].self, from: data)) ?? []
+    }
+
+    // MARK: - Suggested descriptions (`partEnrich` jobs)
+
+    /// One catch-up press queues at most this many suggestion jobs.
+    static let enrichLimit = 20
+
+    /// Parts of the selected boat that neither have a description nor a
+    /// draft waiting — the catch-up candidates, in the list's own order
+    /// (the queue then runs them oldest-job-first, one at a time).
+    var enrichCandidates: [PartRef] {
+        allParts.filter { part in
+            !Self.hasText(part.notes) && !Self.hasText(part.notesDraft)
+        }
+    }
+
+    /// Non-blank text counts (a draft of spaces is still "nothing here").
+    private static func hasText(_ text: String?) -> Bool {
+        !(text?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true)
+    }
+
+    /// Toolbar enablement: the button only exists when something qualifies.
+    var canCatchUpDescriptions: Bool { !enrichCandidates.isEmpty }
+
+    /// False only in bare (container-less) wiring — the menu item words
+    /// itself "not set up" instead of spinning uselessly.
+    var offersReaderAvailable: Bool { research != nil }
+
+    /// Context menu "Suggest Description…": one `partEnrich` job for
+    /// one part (no-op while one for it is already waiting its turn).
+    func suggestDescription(for part: PartRef) async {
+        await enqueueEnrich(parts: [part])
+    }
+
+    /// Toolbar "Catch Up Descriptions": one job per qualifying part,
+    /// capped at `enrichLimit` NEW jobs (parts already holding an open
+    /// job neither count nor re-queue). Returns how many were queued.
+    @discardableResult
+    func catchUpDescriptions() async -> Int {
+        await enqueueEnrich(parts: enrichCandidates)
+    }
+
+    private func enqueueEnrich(parts candidates: [PartRef]) async -> Int {
+        guard let jobQueue, !candidates.isEmpty else { return 0 }
+        // Don't stack a second open suggestion job on the same part;
+        // the cap applies to what is genuinely new.
+        let openPartIDs = (try? await jobQueue.list(includeFinished: false))?.compactMap { job in
+            job.kind == .partEnrich ? PartEnrichPayload.decode(job.payload)?.partId : nil
+        } ?? []
+        var queued = 0
+        for part in candidates where !openPartIDs.contains(part.id) && queued < Self.enrichLimit {
+            guard let payload = try? PartEnrichPayload(vesselId: part.vesselId, partId: part.id).encoded()
+            else { continue }
+            _ = try? await jobQueue.enqueue(kind: .partEnrich, payload: payload, vesselId: part.vesselId)
+            queued += 1
+        }
+        return queued
+    }
+
+    /// Accept the suggested note: draft → notes, draft cleared. The ONLY
+    /// path to `notes` (suggested, never adopted behind the owner's back).
+    func acceptSuggestedNote(partID: UUID) async {
+        await mutateNote(partID: partID) { part in
+            part.notes = part.notesDraft
+            part.notesDraft = nil
+        }
+    }
+
+    /// Discard the suggested note: draft cleared, `notes` untouched.
+    func discardSuggestedNote(partID: UUID) async {
+        await mutateNote(partID: partID) { part in
+            part.notesDraft = nil
+        }
+    }
+
+    private func mutateNote(partID: UUID, _ change: (inout PartRef) -> Void) async {
+        guard var part = try? await parts.fetch(id: partID) else { return }
+        change(&part)
+        _ = try? await parts.update(part)
+        await reload()
     }
 
     // MARK: - Categories

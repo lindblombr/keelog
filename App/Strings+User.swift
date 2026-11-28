@@ -21,6 +21,7 @@ enum UserCopy {
         case .invoiceExtract: "Reading invoice"
         case .manualLearn: "Learning vessel features"
         case .scheduleLookup: "Looking up maintenance info"
+        case .partEnrich: "Drafting a part description"
         }
     }
 
@@ -42,6 +43,7 @@ enum UserCopy {
         let unit: String? = switch job.kind {
         case .manualLearn: " pages"
         case .scheduleLookup: " items"
+        case .partEnrich: " parts"
         case .invoiceExtract: nil
         }
         guard job.progressTotal > 0 else { return job.progressDone > 0 ? "\(job.progressDone) done" : nil }
@@ -627,8 +629,17 @@ enum UserCopy {
     static let purposeLookup = "Looking up service schedules"
     static let purposeSettingsTest = "A test check from Settings"
     static let purposeMatching = "Checking whether work fits the schedule"
+    static let purposePartOffers = "Looking up offers for a part"
+    static let purposePartEnrich = "Drafting a part description"
     static let systemSummaryMatching =
         "Keelog’s standing instructions for pairing work you did with the maintenance schedule."
+    /// The version token lives here on purpose: the call log then reads
+    /// self-describing ("what instructions went out?") without ever
+    /// storing the instructions themselves (design FR-8).
+    static let systemSummaryPartOffers =
+        "Keelog’s standing instructions for finding current offers for a part online (part-offers.v1)."
+    static let systemSummaryPartEnrich =
+        "Keelog’s standing instructions for writing a plain-language part description (part-enrich.v1)."
     static let systemSummaryInvoice =
         "Keelog’s standing instructions for turning an invoice into a work list."
     static let systemSummaryManual =

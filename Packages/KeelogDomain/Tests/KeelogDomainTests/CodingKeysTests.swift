@@ -329,7 +329,7 @@ struct EnumContractTests {
         #expect(Set(WorkMatch.Method.allCases.map(\.rawValue)) ==
             Set(["partNumber", "taxonomy", "model", "user"]))
         #expect(Set(JobRecord.Kind.allCases.map(\.rawValue)) ==
-            Set(["invoiceExtract", "manualLearn", "scheduleLookup"]))
+            Set(["invoiceExtract", "manualLearn", "scheduleLookup", "partEnrich"]))
         #expect(Set(JobRecord.State.allCases.map(\.rawValue)) ==
             Set(["queued", "running", "paused", "done", "failed", "cancelled"]))
         #expect(Set(ProviderEndpoint.WireFormat.allCases.map(\.rawValue)) == Set(["anthropic", "openai"]))

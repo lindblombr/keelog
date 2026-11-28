@@ -265,13 +265,22 @@ struct RepoRoundTripTests {
         edited.systemId = system.id
         edited.provenance = nil
         edited.category = "Hull"
+        // SchemaV6 storage-local columns ride the same full-row write.
+        edited.notes = "Spin-on oil filter for the port engine."
+        edited.notesDraft = "Sits behind the raw-water pump cover."
+        edited.offersJSON = "[{\"retailer\":\"West Marine\",\"title\":\"Oil filter 18-6094\"}]"
+        edited.offersAt = KeelogDate.parseDateTime("2026-11-27T09:00:00Z")
         #expect(try await repo.update(edited))
 
         let fetched = try await repo.fetch(id: part.id)
-        // `==` ignores `category` (interchange-round-trip rule) — the
-        // storage-local field is asserted separately.
+        // `==` ignores the storage-local fields (interchange-round-trip
+        // rule) — each is asserted separately.
         #expect(fetched == edited)
         #expect(fetched?.category == "Hull")
+        #expect(fetched?.notes == "Spin-on oil filter for the port engine.")
+        #expect(fetched?.notesDraft == "Sits behind the raw-water pump cover.")
+        #expect(fetched?.offersJSON == "[{\"retailer\":\"West Marine\",\"title\":\"Oil filter 18-6094\"}]")
+        #expect(fetched?.offersAt == KeelogDate.parseDateTime("2026-11-27T09:00:00Z"))
         // A move to another vessel's id keeps the row keyed by id.
         edited.documentId = nil
         edited.vesselId = otherVessel.id

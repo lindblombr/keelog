@@ -487,6 +487,9 @@ public actor JobQueue {
         case .invoiceExtract: "Reading invoice"
         case .manualLearn: "Learning vessel features"
         case .scheduleLookup: "Looking up maintenance info"
+        // SchemaV6 wave: exhaustive switch — the copy line the App's
+        // UserCopy.jobTitle mirrors (adds no queue logic).
+        case .partEnrich: "Drafting a part description"
         }
     }
 

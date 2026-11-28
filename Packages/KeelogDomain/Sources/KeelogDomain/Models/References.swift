@@ -18,6 +18,23 @@ public struct PartRef: Codable, Sendable, Identifiable, Hashable {
     /// imported copy must still count as the same part for matching).
     public var category: String?
 
+    /// Plain-language description of the part (SchemaV6). Owner-facing
+    /// text: the reader writes it only into `notesDraft` as a suggestion;
+    /// `notes` holds what the owner accepted. Storage-local by design:
+    /// absent from `CodingKeys` (the JSON interchange v1 stays
+    /// byte-identical) and from `==`/`hash` below, exactly like
+    /// `category` above.
+    public var notes: String?
+    /// Suggested description awaiting the owner's Accept/Discard tap
+    /// (SchemaV6). Never displayed as fact — storage-local like the rest.
+    public var notesDraft: String?
+    /// JSON array of curated web offers `[{retailer,title,price?,
+    /// availability?,url?}]` the reader found (SchemaV6). Storage-local
+    /// like the rest; always shown with the "can't verify" stamp.
+    public var offersJSON: String?
+    /// When `offersJSON` was last refreshed (SchemaV6). Storage-local.
+    public var offersAt: Date?
+
     public init(
         id: UUID = UUID(),
         vesselId: UUID,
@@ -26,7 +43,11 @@ public struct PartRef: Codable, Sendable, Identifiable, Hashable {
         name: String? = nil,
         systemId: UUID? = nil,
         provenance: Provenance? = nil,
-        category: String? = nil
+        category: String? = nil,
+        notes: String? = nil,
+        notesDraft: String? = nil,
+        offersJSON: String? = nil,
+        offersAt: Date? = nil
     ) {
         self.id = id
         self.vesselId = vesselId
@@ -36,6 +57,10 @@ public struct PartRef: Codable, Sendable, Identifiable, Hashable {
         self.systemId = systemId
         self.provenance = provenance
         self.category = category
+        self.notes = notes
+        self.notesDraft = notesDraft
+        self.offersJSON = offersJSON
+        self.offersAt = offersAt
     }
 
     enum CodingKeys: String, CodingKey {
@@ -46,11 +71,15 @@ public struct PartRef: Codable, Sendable, Identifiable, Hashable {
         case name
         case systemId
         case provenance
-        // `category` intentionally NOT here — see the property comment.
+        // `category`, `notes`, `notesDraft`, `offersJSON` and `offersAt`
+        // intentionally NOT here — see the property comments: the JSON
+        // interchange v1 bytes must stay stable, and an export→import
+        // round trip drops these storage-local fields.
     }
 
-    /// Equality/hash ignore `category` for the interchange-round-trip
-    /// reason above.
+    /// Equality/hash ignore `category`, `notes`, `notesDraft`,
+    /// `offersJSON` and `offersAt` for the interchange-round-trip reason
+    /// above (the imported copy must still count as the same part).
     public static func == (lhs: PartRef, rhs: PartRef) -> Bool {
         lhs.id == rhs.id && lhs.vesselId == rhs.vesselId
             && lhs.documentId == rhs.documentId
@@ -121,6 +150,10 @@ public struct JobRecord: Codable, Sendable, Identifiable, Hashable {
         case invoiceExtract
         case manualLearn
         case scheduleLookup
+        /// Low-priority "suggest a part description" run (SchemaV6 wave):
+        /// one web-checked paragraph written to `parts_index.notes_draft`
+        /// only — never to `notes` (suggested, not adopted).
+        case partEnrich
     }
 
     /// `jobs.state`

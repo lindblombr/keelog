@@ -18,7 +18,7 @@ import KeelogPersistence
 /// record stays the call-log table written above.
 struct CallRecordingClient: ProviderClient {
     enum Purpose: Sendable {
-        case invoice, manual, lookup, settingsTest, matching
+        case invoice, manual, lookup, settingsTest, matching, partOffers, partEnrich
 
         /// Plain-language row title (glossary-safe).
         var label: String {
@@ -28,6 +28,8 @@ struct CallRecordingClient: ProviderClient {
             case .lookup: UserCopy.purposeLookup
             case .settingsTest: UserCopy.purposeSettingsTest
             case .matching: UserCopy.purposeMatching
+            case .partOffers: UserCopy.purposePartOffers
+            case .partEnrich: UserCopy.purposePartEnrich
             }
         }
 
@@ -40,6 +42,8 @@ struct CallRecordingClient: ProviderClient {
             case .lookup: UserCopy.systemSummaryLookup
             case .settingsTest: UserCopy.systemSummarySettingsTest
             case .matching: UserCopy.systemSummaryMatching
+            case .partOffers: UserCopy.systemSummaryPartOffers
+            case .partEnrich: UserCopy.systemSummaryPartEnrich
             }
         }
     }
