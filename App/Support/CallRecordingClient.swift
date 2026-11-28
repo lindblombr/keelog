@@ -1,5 +1,6 @@
 import Foundation
 import KeelogAI
+import KeelogKeychain
 import KeelogPersistence
 
 /// WI-014 (FR-8 trust screen): the single write path into the rolling call
@@ -10,6 +11,11 @@ import KeelogPersistence
 ///
 /// Failed attempts are logged too: "what left my Mac" includes the bytes
 /// of a call that failed, with no price (nothing useful came back).
+///
+/// Each chat also puts ONE volatile line on the in-memory ActivityStore
+/// tape (job-state changes live on the queue's jobs lane; this is the
+/// helper lane). The tape is memory-only troubleshooting — the durable
+/// record stays the call-log table written above.
 struct CallRecordingClient: ProviderClient {
     enum Purpose: Sendable {
         case invoice, manual, lookup, settingsTest, matching
@@ -44,10 +50,14 @@ struct CallRecordingClient: ProviderClient {
     let helperLabel: String
     let defaultModelName: String?
     let log: CallLogRepo
+    /// Volatile troubleshooting tape (memory only). Defaults to the
+    /// process-wide store; tests inject a fresh instance for isolation.
+    var activity: ActivityStore = .shared
 
     func chat(_ req: ChatRequest) async throws -> ChatResponse {
         let model = req.model ?? defaultModelName
         let summary = Self.userSummary(of: req)
+        let started = DispatchTime.now().uptimeNanoseconds
         do {
             let response = try await inner.chat(req)
             await record(
@@ -58,9 +68,19 @@ struct CallRecordingClient: ProviderClient {
                     outputTokens: response.usage?.outputTokens
                 )
             )
+            await activity.append(
+                lane: .helper,
+                message: "Helper call ok — \(purpose.label) via \(helperLabel): "
+                    + "\(Self.ms(since: started)) ms, \(response.text.utf8.count) bytes back"
+            )
             return response
         } catch {
             await record(req: req, summary: summary, model: model, cost: nil)
+            await activity.append(
+                lane: .helper,
+                message: "Helper call failed — \(purpose.label) via \(helperLabel): "
+                    + "\(Self.ms(since: started)) ms — \(Self.tapeError(error))"
+            )
             throw error
         }
     }
@@ -76,6 +96,26 @@ struct CallRecordingClient: ProviderClient {
             pictures: req.images.count,
             characters: characters
         )
+    }
+
+    /// One-line, secret-safe failure digest for the tape: the error text
+    /// (which already carries whatever reply head the transport captured)
+    /// redacted again and clipped, mirroring the queue's raw-head trail.
+    private static func tapeError(_ error: Error) -> String {
+        let raw: String
+        if let keelog = error as? KeelogAI.KeelogError {
+            raw = keelog.description
+        } else if let local = error as? LocalizedError, let text = local.errorDescription {
+            raw = text
+        } else {
+            raw = String(describing: error)
+        }
+        let safe = SecretRedaction.shared.redact(raw)
+        return String(safe.prefix(240)).replacingOccurrences(of: "\n", with: " ")
+    }
+
+    private static func ms(since startUptimeNanos: UInt64) -> Int {
+        Int((DispatchTime.now().uptimeNanoseconds - startUptimeNanos) / 1_000_000)
     }
 
     private func record(

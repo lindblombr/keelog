@@ -88,6 +88,9 @@ struct KeelogApp: App {
             // WI-014 (FR-1): vessels created/edited/archived/switched from
             // the menu bar, mirroring the Boats pane.
             BoatCommands(container: container)
+            // Troubleshooting tape: opens the volatile Activity Log window
+            // (memory-only lines; nothing it shows is stored by the app).
+            ActivityLogCommands()
             #if DEBUG
             CommandMenu("Debug") {
                 Button("Sandbox Container Probe…") {
@@ -96,6 +99,26 @@ struct KeelogApp: App {
                 .keyboardShortcut("d", modifiers: [.command, .option])
             }
             #endif
+        }
+        // The Activity Log window (Window menu ▸ Activity Log…): the live
+        // redacted tape, opened as a secondary window over the main one.
+        Window(UserCopy.activityLogWindowTitle, id: "activity-log") {
+            ActivityLogView()
+        }
+        .defaultSize(width: 900, height: 480)
+    }
+}
+
+/// The Window-menu opener for the Activity Log (troubleshooting tape).
+private struct ActivityLogCommands: Commands {
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some Commands {
+        CommandGroup(after: .windowList) {
+            Button(UserCopy.activityLogMenuTitle) {
+                openWindow(id: "activity-log")
+            }
+            .keyboardShortcut("k", modifiers: [.command, .shift])
         }
     }
 }

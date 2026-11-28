@@ -59,6 +59,9 @@ public actor JobQueue {
     private let maxConcurrent: Int
     private let nowProvider: @Sendable () -> Date
     private let sink: ProgressSink
+    /// Volatile troubleshooting tape (memory only, never persisted).
+    /// Defaults to the process-wide store; tests pass a fresh instance.
+    private let activity: ActivityStore
     private static let log = Logger(subsystem: "com.keelog.app", category: "jobs")
 
     // MARK: - Actor state
@@ -69,6 +72,11 @@ public actor JobQueue {
         let box: ControlBox
     }
     private var running: [UUID: Running] = [:]
+    /// Jobs past their handler but not yet terminal in the DB. `isIdle()`
+    /// treats them as busy: the dict entry is gone and the row still says
+    /// `running`, so without this set a waiter could observe a false idle
+    /// mid-finish and read stale state.
+    private var finishing: Set<UUID> = []
     private enum ControlIntent { case cancel, pause }
     /// Control requested for a job the queue couldn't complete yet (running
     /// task or not-yet-claimed row); applied when the state transition lands.
@@ -85,17 +93,20 @@ public actor JobQueue {
         documents: DocumentRepo,
         maxConcurrent: Int = 1,
         progressDebounceNanoseconds: UInt64 = 250_000_000,
-        nowProvider: @escaping @Sendable () -> Date = Date.init
+        nowProvider: @escaping @Sendable () -> Date = Date.init,
+        activity: ActivityStore = ActivityStore.shared
     ) {
         precondition(maxConcurrent >= 1, "JobQueue needs at least one worker slot")
         self.repo = jobRepo
         self.documents = documents
         self.maxConcurrent = maxConcurrent
         self.nowProvider = nowProvider
+        self.activity = activity
         self.sink = ProgressSink(
             repo: jobRepo,
             debounceNanoseconds: progressDebounceNanoseconds,
-            nowProvider: nowProvider
+            nowProvider: nowProvider,
+            activity: activity
         )
     }
 
@@ -120,6 +131,9 @@ public actor JobQueue {
         vesselId: UUID? = nil,
         documentId: UUID? = nil
     ) async throws -> JobRecord {
+        // Idempotent replays must not put a second tape line on the same
+        // open job: note prior open rows before the repo call.
+        let openBefore = try? await repo.list(includeFinished: false)
         let job = try await repo.enqueue(
             kind: kind,
             payload: payload,
@@ -127,6 +141,9 @@ public actor JobQueue {
             documentId: documentId,
             now: nowProvider()
         )
+        if openBefore?.contains(where: { $0.id == job.id }) != true {
+            await tape("\(Self.kindTitle(job.kind)) → \(Self.stateTitle(.queued))")
+        }
         await pump()
         return job
     }
@@ -142,6 +159,7 @@ public actor JobQueue {
         let requeued = try await repo.requeueRunningOnLaunch(now: nowProvider())
         if requeued > 0 {
             Self.log.info("resumeAll requeued \(requeued) interrupted job rows")
+            await tape("\(requeued) interrupted job(s) put back in line at launch")
         }
         await pump()
         return requeued
@@ -160,6 +178,7 @@ public actor JobQueue {
         }
         guard let job = try await repo.fetch(id: jobID), !job.isTerminal else { return }
         _ = try await repo.setState(id: jobID, state: .paused, now: nowProvider())
+        await tape("\(Self.kindTitle(job.kind)) → \(Self.stateTitle(.paused))")
         await notifyIfIdle()
     }
 
@@ -168,6 +187,7 @@ public actor JobQueue {
         guard let job = try await repo.fetch(id: jobID) else { return }
         if job.state == .paused {
             _ = try await repo.setState(id: jobID, state: .queued, now: nowProvider())
+            await tape("\(Self.kindTitle(job.kind)) → \(Self.stateTitle(.queued)) (resumed)")
         }
         if job.state == .paused || job.state == .queued {
             await pump()
@@ -186,6 +206,7 @@ public actor JobQueue {
         guard let job = try await repo.fetch(id: jobID), !job.isTerminal else { return }
         _ = try await repo.setState(id: jobID, state: .cancelled, now: nowProvider())
         Self.log.info("job \(jobID.uuidString, privacy: .public) → cancelled (not running)")
+        await tape("\(Self.kindTitle(job.kind)) → \(Self.stateTitle(.cancelled)) (not started)")
         await notifyIfIdle()
     }
 
@@ -201,6 +222,7 @@ public actor JobQueue {
         job.progressTotal = 0
         job.updatedAt = nowProvider()
         _ = try await repo.update(job)
+        await tape("\(Self.kindTitle(job.kind)) → \(Self.stateTitle(.queued)) (retry)")
         await pump()
     }
 
@@ -244,13 +266,13 @@ public actor JobQueue {
     }
 
     private func isIdle() async -> Bool {
-        guard running.isEmpty else { return false }
+        guard running.isEmpty, finishing.isEmpty else { return false }
         guard let claimable = try? await claimableQueued() else { return true }
         return claimable.isEmpty
     }
 
     private func notifyIfIdle() async {
-        guard running.isEmpty else { return }
+        guard running.isEmpty, finishing.isEmpty else { return }
         guard let claimable = try? await claimableQueued(), claimable.isEmpty else { return }
         let waiters = Array(idleWaiters.values)
         idleWaiters.removeAll()
@@ -281,12 +303,13 @@ public actor JobQueue {
                 else { continue }
                 // Re-dispatch (initial run, resume, retry, or relaunch
                 // requeue): the sink must accept progress for this run.
-                await sink.reopen(jobID: fresh.id)
-                startJob(fresh)
+                await sink.reopen(jobID: fresh.id, title: Self.kindTitle(fresh.kind))
+                await startJob(fresh)
             }
             await notifyIfIdle()
         } catch {
             Self.log.error("pump failed: \(Self.redact(String(describing: error)), privacy: .public)")
+            await tape("job queue hiccup: \(Self.redact(Self.describe(error)))")
             await notifyIfIdle()
         }
     }
@@ -298,7 +321,7 @@ public actor JobQueue {
             .sorted { ($0.createdAt, $0.id.uuidString) < ($1.createdAt, $1.id.uuidString) }
     }
 
-    private func startJob(_ job: JobRecord) {
+    private func startJob(_ job: JobRecord) async {
         guard let handler = handlers[job.kind] else { return }
         let box = ControlBox(jobID: job.id, sink: sink)
         let context = JobContext(jobID: job.id, box: box)
@@ -323,6 +346,7 @@ public actor JobQueue {
         }
         running[job.id] = Running(task: task, box: box)
         Self.log.info("job \(job.id.uuidString, privacy: .public) (\(job.kind.rawValue, privacy: .public)) started")
+        await tape("\(Self.kindTitle(job.kind)) → \(Self.stateTitle(.running))")
     }
 
     private enum FinishResult {
@@ -333,10 +357,15 @@ public actor JobQueue {
     }
 
     private func finish(jobID: UUID, box: ControlBox, result: FinishResult) async {
-        running[jobID] = nil
+        finishing.insert(jobID)
         // Flush debounced progress BEFORE the terminal write so the final
-        // progress numbers land in the same durable row.
+        // progress numbers land in the same durable row. The job stays in
+        // `running` across this await deliberately: `isIdle()` reads the
+        // dict and the DB state as two steps, so dropping the dict entry
+        // before the terminal row is written lets a waiter observe a
+        // false idle (job neither running nor queued) mid-finish.
         await box.close()
+        running[jobID] = nil
         let intent = intents.removeValue(forKey: jobID)
         let cancelledRequested = intent == .cancel
         let pauseRequested = intent == .pause
@@ -345,6 +374,9 @@ public actor JobQueue {
         let finalState: JobRecord.State
         var errorText: String?
         var rawPayload: String?
+        /// Tape evidence line for a failed run (appended after the
+        /// terminal write — see the note at the bottom of this method).
+        var trailMessage: String?
         switch result {
         case .returned:
             finalState = cancelledRequested || cooperativeCancel ? .cancelled : (pauseRequested ? .paused : .done)
@@ -372,18 +404,34 @@ public actor JobQueue {
             Self.log.error(
                 "job failed id=\(jobID.uuidString, privacy: .public) error=\(Self.redact(errorText ?? ""), privacy: .public) rawBytes=\(raw.utf8.count, privacy: .public) rawHead=\(Self.redact(head), privacy: .public)"
             )
+            trailMessage =
+                "job failed id=\(jobID.uuidString) error=\(Self.redact(errorText ?? "")) "
+                    + "rawBytes=\(raw.utf8.count) rawHead=\(Self.redact(head))"
             if let rawPayload {
                 await persistRawPayloadReference(jobID: jobID, raw: rawPayload)
             }
         }
 
+        var tapeTitle = "Job"
         if var job = try? await repo.fetch(id: jobID) {
+            tapeTitle = Self.kindTitle(job.kind)
             job.state = finalState
             if finalState == .failed { job.error = errorText }
             job.updatedAt = nowProvider()
             _ = try? await repo.update(job)
         }
+        // The row is terminal now: a reader can no longer mistake this job
+        // for idle-and-done vs running, so it leaves `finishing` here.
+        finishing.remove(jobID)
         Self.log.info("job \(jobID.uuidString, privacy: .public) → \(finalState.rawValue, privacy: .public)")
+        // Tape AFTER the terminal DB write (deliberate: nothing may be
+        // awaited between clearing `running` and the state write, or
+        // `isIdle()` can report false idle mid-finish and tests/panels
+        // read a still-`running` row).
+        if let trailMessage {
+            await tape(trailMessage)
+        }
+        await tape("\(tapeTitle) → \(Self.stateTitle(finalState))")
         await pump()
         await notifyIfIdle()
     }
@@ -427,6 +475,36 @@ public actor JobQueue {
 
     static func redact(_ message: String) -> String {
         SecretRedaction.shared.redact(message)
+    }
+
+    // MARK: - Troubleshooting tape (volatile, redacted, memory only)
+
+    /// Plain-language job titles for the tape — mirrors the Jobs panel
+    /// wording (App `UserCopy.jobTitle`; the App lane can't be imported
+    /// from here, so the table is duplicated by contract, not by accident).
+    private static func kindTitle(_ kind: JobRecord.Kind) -> String {
+        switch kind {
+        case .invoiceExtract: "Reading invoice"
+        case .manualLearn: "Learning vessel features"
+        case .scheduleLookup: "Looking up maintenance info"
+        }
+    }
+
+    /// Mirrors the Jobs panel state words (App `UserCopy.jobStateLabel`).
+    private static func stateTitle(_ state: JobRecord.State) -> String {
+        switch state {
+        case .queued: "Waiting its turn"
+        case .running: "Working"
+        case .paused: "Paused"
+        case .done: "Done"
+        case .failed: "Couldn’t finish"
+        case .cancelled: "Cancelled"
+        }
+    }
+
+    /// One jobs-lane tape line. Redaction happens inside the store.
+    private func tape(_ message: String, at date: Date? = nil) async {
+        await activity.append(lane: .jobs, message: message, at: date ?? nowProvider())
     }
 
     /// Test seam: total debounced progress writes actually performed.
@@ -507,15 +585,27 @@ fileprivate actor ProgressSink {
     private let repo: JobRepo
     private let debounceNanoseconds: UInt64
     private let nowProvider: @Sendable () -> Date
+    private let activity: ActivityStore
     private var pending: [UUID: Pending] = [:]
     private var timers: [UUID: Task<Void, Never>] = [:]
     private var closed: Set<UUID> = []
     private var writes = 0
+    /// Tape plumbing: the tape-readable job title (set at re-dispatch) and
+    /// the last progress detail put on the tape, so a line lands only on
+    /// state CHANGES worth reading — not on every debounce tick.
+    private var tapeTitles: [UUID: String] = [:]
+    private var lastTapeDetail: [UUID: String] = [:]
 
-    init(repo: JobRepo, debounceNanoseconds: UInt64, nowProvider: @escaping @Sendable () -> Date) {
+    init(
+        repo: JobRepo,
+        debounceNanoseconds: UInt64,
+        nowProvider: @escaping @Sendable () -> Date,
+        activity: ActivityStore
+    ) {
         self.repo = repo
         self.debounceNanoseconds = debounceNanoseconds
         self.nowProvider = nowProvider
+        self.activity = activity
     }
 
     func report(jobID: UUID, done: Int, total: Int, detail: String?) {
@@ -536,6 +626,8 @@ fileprivate actor ProgressSink {
             await performWrite(jobID, latest)
         }
         closed.insert(jobID)
+        lastTapeDetail[jobID] = nil
+        tapeTitles[jobID] = nil
     }
 
     /// Lift the terminal seal from a previous run at a re-dispatch point
@@ -543,11 +635,14 @@ fileprivate actor ProgressSink {
     /// after WI-012b: without this, a cancelled/paused job's re-run had
     /// its jobID still in `closed`, so every progress report was
     /// silently dropped and the Jobs panel showed a dead counter.
-    func reopen(jobID: UUID) {
+    func reopen(jobID: UUID, title: String) {
         closed.remove(jobID)
         // Stale debounce state from the sealed run (if any) is cleared;
         // close() already flushed or cancelled it.
         pending.removeValue(forKey: jobID)
+        // A re-run earns a fresh set of tape lines.
+        tapeTitles[jobID] = title
+        lastTapeDetail[jobID] = nil
     }
 
     func writeCountSnapshot() -> Int { writes }
@@ -570,6 +665,18 @@ fileprivate actor ProgressSink {
             detail: progress.detail,
             now: nowProvider()
         )
+        // Tape: one line per progress DETAIL change (a new phase worth
+        // reading), never per debounce tick. Detail text is the same
+        // plain-language string the Jobs panel already shows.
+        if let detail = progress.detail, !detail.isEmpty, detail != lastTapeDetail[jobID] {
+            lastTapeDetail[jobID] = detail
+            let title = tapeTitles[jobID] ?? "Job"
+            await activity.append(
+                lane: .jobs,
+                message: "\(title): \(progress.done)/\(progress.total) — \(detail)",
+                at: nowProvider()
+            )
+        }
     }
 }
 

@@ -716,6 +716,27 @@ enum UserCopy {
         "The helper was busy. Keelog is waiting \(seconds) seconds before trying again."
     }
 
+    // MARK: - Activity Log (troubleshooting tape window)
+
+    static let activityLogWindowTitle = "Activity Log"
+    static let activityLogMenuTitle = "Activity Log…"
+    static let activityLogFilterAll = "All"
+    static let activityLogAutoScroll = "Auto-scroll"
+    static let activityLogClear = "Clear"
+    static let activityLogCopySelected = "Copy Selected"
+    static let activityLogEmpty = "Nothing on the tape yet"
+    static let activityLogEmptyDetail =
+        "Keelog writes short troubleshooting notes here while it works with your helper."
+
+    /// Lane filter labels (jobs / helper / app).
+    static func activityLaneLabel(_ lane: ActivityStore.Lane) -> String {
+        switch lane {
+        case .jobs: "Jobs"
+        case .helper: "Helper"
+        case .app: "App"
+        }
+    }
+
     // MARK: - WI-014: Export / Import vessel data (File menu)
 
     static let exportMenuTitle = "Export Vessel Data…"
