@@ -79,20 +79,60 @@ struct PartResearchTests {
         #expect(requests[0].system?.contains("part-offers.v1") == true)
     }
 
-    @Test("no web search on the endpoint: honest refusal, nothing written")
-    func offersGatedOnCapability() async throws {
+    @Test("no web search on the endpoint: Keelog browses itself, offers still stored")
+    func offersFallBackToNativeBrowsing() async throws {
+        let h = try await makeIntakeHarness()
+        let part = try await seededPart(h)
+        let reply = """
+        {"offers":[
+          {"retailer":"West Marine","title":"Oil filter 18-6094","price":"$34.99","availability":"In stock","url":"https://www.westmarine.com/x"},
+          {"retailer":"Defender","title":"Fleetguard 18-6094 spin-on filter","price":"$31.10","availability":null,"url":null}
+        ]}
+        """
+        let replay = ReplayingProvider { StubProvider(fixtures: [exchange(match: "part_offers", reply)]) }
+        let research = PartResearch(
+            parts: PartsRepo(db: h.db),
+            provider: { await self.notWebCapable(replay) },
+            webLookup: WebLookupTests.canned(),
+            nowProvider: { isoDate("2026-11-27T09:00:00Z") }
+        )
+        let outcome = await research.findOffers(for: part, systemName: "Port engine", vesselName: "Feador 36")
+        switch outcome {
+        case .stored(let offers): #expect(offers.count == 2)
+        case .unavailable(let reason): Issue.record("expected stored (fallback), got: \(reason)")
+        }
+        let stored = try #require(await PartsRepo(db: h.db).fetch(id: part.id))
+        #expect(stored.offersJSON?.contains("West Marine") == true)
+
+        let requests = await replay.chatCalls()
+        #expect(requests.count == 1)
+        // The helper was NOT asked to search — it read what Keelog fetched.
+        #expect(requests[0].webSearch == false)
+        #expect(requests[0].system?.contains("part-offers.v2") == true)
+        #expect(requests[0].webLookupSummary == "looked up on the web · 3 pages read")
+        let userText = requests[0].messages.first?.text ?? ""
+        #expect(userText.contains("Latest pages found for this part"))
+        #expect(userText.contains("westmarine.com"))
+        #expect(userText.contains("Find current retail offers for \"18-6094\""))
+    }
+
+    @Test("helper fine, web unreachable: honest copy, nothing asked, nothing written")
+    func offersWhenWebUnreachable() async throws {
         let h = try await makeIntakeHarness()
         let part = try await seededPart(h)
         let replay = ReplayingProvider { StubProvider(fixtures: []) }
         let research = PartResearch(
             parts: PartsRepo(db: h.db),
-            provider: { await self.notWebCapable(replay) }
+            provider: { await self.notWebCapable(replay) },
+            webLookup: WebLookupTests.unreachable()
         )
         let outcome = await research.findOffers(for: part, systemName: nil, vesselName: nil)
         switch outcome {
         case .stored(let offers): Issue.record("expected refusal, got \(offers.count) offers")
-        case .unavailable(let reason): #expect(reason == PartResearchCopy.webHelperNeeded)
+        case .unavailable(let reason): #expect(reason == PartResearchCopy.webUnreachable)
         }
+        // Zero usable findings means the helper is never called at all.
+        #expect(await replay.chatCalls().isEmpty)
         let stored = try #require(await PartsRepo(db: h.db).fetch(id: part.id))
         #expect(stored.offersJSON == nil)
         #expect(stored.offersAt == nil)
@@ -137,7 +177,8 @@ struct PartResearchTests {
     // MARK: - partEnrich (low-priority job)
 
     private func enrichHarness(
-        fixtures: [StubProvider.FixtureExchange], webSearch: Bool = true
+        fixtures: [StubProvider.FixtureExchange], webSearch: Bool = true,
+        webLookup: NativeWebLookup = WebLookupTests.canned()
     ) async throws -> (IntakeHarness, PartRef, ReplayingProvider) {
         let h = try await makeIntakeHarness()
         let part = try await seededPart(h)
@@ -151,6 +192,7 @@ struct PartResearchTests {
                     capabilities: Capabilities(webSearch: webSearch)
                 )
             },
+            webLookup: webLookup,
             nowProvider: { h.clock.now }
         )
         await h.queue.register(kind: .partEnrich, handler: PartEnrich.jobHandler(pipeline))
@@ -214,16 +256,44 @@ struct PartResearchTests {
         #expect(stored.notesDraft == nil)
     }
 
-    @Test("endpoint without web search: the job fails with the honest reason")
-    func enrichGatedOnCapability() async throws {
-        let (h, part, _) = try await enrichHarness(fixtures: [], webSearch: false)
+    @Test("endpoint without web search: Keelog browses itself, the draft still lands")
+    func enrichFallsBackToNativeBrowsing() async throws {
+        let note = "Spin-on oil filter for the port engine, from the fetched pages."
+        let (h, part, replay) = try await enrichHarness(
+            fixtures: [exchange(match: "part_enrich", #"{"notes":"\#(note)"}"#)],
+            webSearch: false
+        )
+        let job = try await enqueue(h, part: part)
+        try await h.queue.waitForIdle(timeout: 15)
+
+        #expect((try await h.jobs.fetch(id: job.id))?.state == .done)
+        let stored = try #require(await PartsRepo(db: h.db).fetch(id: part.id))
+        #expect(stored.notesDraft == note)   // suggested…
+        #expect(stored.notes == nil)         // …never adopted
+        let requests = await replay.chatCalls()
+        #expect(requests.count == 1)
+        #expect(requests[0].webSearch == false)
+        #expect(requests[0].system?.contains("part-enrich.v2") == true)
+        #expect(requests[0].system?.contains("Feador 36") == true)
+        #expect(requests[0].webLookupSummary == "looked up on the web · 3 pages read")
+        #expect(requests[0].messages.first?.text.contains("Latest pages found for this part") == true)
+    }
+
+    @Test("web unreachable (zero findings): the job fails with the honest reason, nothing drafted")
+    func enrichUnreachableWeb() async throws {
+        let (h, part, replay) = try await enrichHarness(
+            fixtures: [], webSearch: false, webLookup: WebLookupTests.unreachable()
+        )
         let job = try await enqueue(h, part: part)
         try await h.queue.waitForIdle(timeout: 15)
         let done = try await h.jobs.fetch(id: job.id)
         #expect(done?.state == .failed)
-        #expect(done?.error == ManualCopy.webHelperNeeded)
+        #expect(done?.error == PartResearchCopy.webUnreachable)
+        // The helper was never called — there was nothing honest to send.
+        #expect(await replay.chatCalls().isEmpty)
         let stored = try #require(await PartsRepo(db: h.db).fetch(id: part.id))
         #expect(stored.notesDraft == nil)
+        #expect(stored.notes == nil)
     }
 
     @Test("a part that vanished before its turn ends the job, no write anywhere")

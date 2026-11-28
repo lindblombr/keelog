@@ -43,9 +43,10 @@ final class AppContainer {
     let providerSettings: ProviderSettingsService
     let jobQueue: JobQueue
     let intake: ImportPipeline
-    /// SchemaV6 wave: the Parts pane's offers reader (web-gated, call-log
-    /// recorded). Built in `bootstrap`; the Parts view injects it into
-    /// its view-model alongside `jobQueue`.
+    /// SchemaV6 wave: the Parts pane's offers reader (provider-side
+    /// search when the helper can do it, Keelog's own web browsing when
+    /// it can't; call-log recorded). Built in `bootstrap`; the Parts
+    /// view injects it into its view-model alongside `jobQueue`.
     let partResearch: PartResearch
 
     /// Feature view-models (MainActor @Observable per §13).
@@ -228,20 +229,25 @@ final class AppContainer {
         // is built from the SAME plan builder the jobs use (same helper
         // resolution, same call-log wrapper, same backoff surface); the
         // low-priority `partEnrich` handler drafts part descriptions into
-        // `notes_draft` only. Registered BEFORE resumeAll (WI-007).
+        // `notes_draft` only. Registered BEFORE resumeAll (WI-007). Both
+        // carry Keelog's own web browser: with a helper that cannot
+        // search, Keelog fetches DuckDuckGo results + top pages itself
+        // and the helper only reads what Keelog fetched.
         let partResearch = PartResearch(
             parts: parts,
             provider: {
                 guard let plan = await planProvider(.partOffers) else { return nil }
                 return .init(client: plan.client, capabilities: plan.capabilities)
-            }
+            },
+            webLookup: NativeWebLookup()
         )
         let enricher = PartEnrichPipeline(
             deps: .init(parts: parts, vessels: vessels),
             provider: {
                 guard let plan = await planProvider(.partEnrich) else { return nil }
                 return .init(client: plan.client, capabilities: plan.capabilities)
-            }
+            },
+            webLookup: NativeWebLookup()
         )
         await jobQueue.register(kind: .partEnrich, handler: PartEnrich.jobHandler(enricher))
         _ = try await jobQueue.resumeAll()

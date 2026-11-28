@@ -46,6 +46,16 @@ struct CallRecordingClient: ProviderClient {
             case .partEnrich: UserCopy.systemSummaryPartEnrich
             }
         }
+
+        /// The summary when Keelog browsed the web itself and this helper
+        /// only read the fetched pages (nil = no such variant).
+        var webReadSystemSummary: ((String) -> String)? {
+            switch self {
+            case .partOffers: UserCopy.systemSummaryPartOffersWebRead
+            case .partEnrich: UserCopy.systemSummaryPartEnrichWebRead
+            default: nil
+            }
+        }
     }
 
     let inner: any ProviderClient
@@ -61,11 +71,15 @@ struct CallRecordingClient: ProviderClient {
     func chat(_ req: ChatRequest) async throws -> ChatResponse {
         let model = req.model ?? defaultModelName
         let summary = Self.userSummary(of: req)
+        // On the Keelog-browsed path the log line says so, in plain
+        // words and with the page count, instead of the fixed one.
+        let systemSummary = systemSummary(for: req)
+        let lookupTape = req.webLookupSummary.map { " — \($0)" } ?? ""
         let started = DispatchTime.now().uptimeNanoseconds
         do {
             let response = try await inner.chat(req)
             await record(
-                req: req, summary: summary, model: model,
+                req: req, summary: summary, systemSummary: systemSummary, model: model,
                 cost: HelperCostEstimate.estimateUSD(
                     model: model,
                     inputTokens: response.usage?.inputTokens,
@@ -76,14 +90,16 @@ struct CallRecordingClient: ProviderClient {
                 lane: .helper,
                 message: "Helper call ok — \(purpose.label) via \(helperLabel): "
                     + "\(Self.ms(since: started)) ms, \(response.text.utf8.count) bytes back"
+                    + lookupTape
             )
             return response
         } catch {
-            await record(req: req, summary: summary, model: model, cost: nil)
+            await record(req: req, summary: summary, systemSummary: systemSummary, model: model, cost: nil)
             await activity.append(
                 lane: .helper,
                 message: "Helper call failed — \(purpose.label) via \(helperLabel): "
                     + "\(Self.ms(since: started)) ms — \(Self.tapeError(error))"
+                    + lookupTape
             )
             throw error
         }
@@ -100,6 +116,15 @@ struct CallRecordingClient: ProviderClient {
             pictures: req.images.count,
             characters: characters
         )
+    }
+
+    /// The standing instructions line, replaced on the Keelog-browsed
+    /// path so the call log honestly says Keelog read the pages itself.
+    func systemSummary(for req: ChatRequest) -> String {
+        if let lookup = req.webLookupSummary, let line = purpose.webReadSystemSummary {
+            return line(lookup)
+        }
+        return purpose.systemSummary
     }
 
     /// One-line, secret-safe failure digest for the tape: the error text
@@ -123,13 +148,14 @@ struct CallRecordingClient: ProviderClient {
     }
 
     private func record(
-        req: ChatRequest, summary: String, model: String?, cost: Double?
+        req: ChatRequest, summary: String, systemSummary: String,
+        model: String?, cost: Double?
     ) async {
         let attachments = req.images.count + (req.pdf == nil ? 0 : 1)
         try? await log.record(CallLogRepo.Entry(
             helper: helperLabel,
             purpose: purpose.label,
-            systemSummary: purpose.systemSummary,
+            systemSummary: systemSummary,
             userSummary: summary,
             attachmentCount: attachments,
             estimatedCostUSD: cost

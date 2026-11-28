@@ -119,6 +119,13 @@ public struct ChatRequest: Sendable, Equatable {
     /// Overrides the client's default model (e.g. route to `visionModel`).
     public var model: String?
     public var webSearch: Bool
+    /// Set when Keelog browsed the web itself and this helper only reads
+    /// what Keelog fetched: the one-line call summary (e.g. "looked up on
+    /// the web · 3 pages read") for the call log and the Activity tape.
+    /// Deliberately NOT part of `normalizedForHashing` — it is a label
+    /// about the call, not request content, so recorded fixtures and
+    /// stub hashes stay byte-stable across this field's existence.
+    public var webLookupSummary: String?
 
     public init(
         system: String? = nil,
@@ -128,7 +135,8 @@ public struct ChatRequest: Sendable, Equatable {
         pdf: PDFPart? = nil,
         maxTokens: Int = 2048,
         model: String? = nil,
-        webSearch: Bool = false
+        webSearch: Bool = false,
+        webLookupSummary: String? = nil
     ) {
         self.system = system
         self.messages = messages
@@ -138,6 +146,7 @@ public struct ChatRequest: Sendable, Equatable {
         self.maxTokens = maxTokens
         self.model = model
         self.webSearch = webSearch
+        self.webLookupSummary = webLookupSummary
     }
 
     /// System/user/attachment turns flattened for StubProvider hashing.

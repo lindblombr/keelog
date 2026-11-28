@@ -61,6 +61,12 @@ public enum PartPrompts {
     public static let offersPromptVersion = "part-offers.v1"
     /// Bump on ANY enrichment-prompt/schema-text change.
     public static let enrichPromptVersion = "part-enrich.v1"
+    /// v2: the helper can't search — Keelog fetched the pages and the
+    /// instructions say "report only what these pages show". Its own
+    /// version line so the provider-side v1 recordings stay byte-stable.
+    public static let offersWebReadPromptVersion = "part-offers.v2"
+    /// v2: same split as offers — written-from-fetched-pages wording.
+    public static let enrichWebReadPromptVersion = "part-enrich.v2"
 
     /// "Part: \"Water pump impeller\" (number 18-6342; shelf: Engine;
     /// system: Port engine)" — the pieces the owner's parts row has.
@@ -142,6 +148,70 @@ public enum PartPrompts {
         let what = (number?.isEmpty == false) ? number! : (name ?? "this part")
         return "Write the owner's description for \"\(what)\"."
     }
+
+    // MARK: Fetched-pages variants (v2) — same schema, non-searching helper
+
+    /// Offers instructions for a helper that CANNOT search: Keelog has
+    /// already read the pages, and the only acceptable source of an
+    /// offer is the material appended to the user turn.
+    public static func offersWebReadSystemPrompt(
+        name: String?, number: String?, category: String?,
+        systemName: String?, vesselName: String?
+    ) -> String {
+        """
+        You find current retail offers for ONE exact boat part (\(offersWebReadPromptVersion)) \
+        for Keelog, a maintenance logbook. \(boatLine(vesselName))\
+        \(partLine(name: name, number: number, category: category, systemName: systemName))
+        Keelog searched the web itself and fetched the pages pasted below — \
+        you cannot browse and must not pretend to.
+        Rules:
+        - Report only listings that actually appear in the material below; \
+        when the part has a number, the number wins over any name. \
+        Never invent a shop, a price, a stock word, or a link.
+        - retailer and title: plainly, as the listing names them. price and \
+        availability: exactly as the fetched page prints them ("$34.99", \
+        "In stock", "Ships in 2 weeks") — do not convert or guess them. \
+        url: the fetched page you read the offer from.
+        - If the pages show nothing that matches, an empty offers list is \
+        the right, expected answer.
+        Output ONLY the complete JSON document matching the schema — no prose, no fences.
+        """
+    }
+
+    /// Enrichment instructions for a helper that CANNOT search: ground
+    /// the description in the fetched pages, or say so plainly.
+    public static func enrichWebReadSystemPrompt(
+        name: String?, number: String?, category: String?,
+        systemName: String?, vesselName: String?
+    ) -> String {
+        let boat = vesselName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return """
+        You write ONE short plain-language description of a boat part for its \
+        owner (\(enrichWebReadPromptVersion)). Keelog is a maintenance logbook. \
+        \(boatLine(vesselName))\
+        \(partLine(name: name, number: number, category: category, systemName: systemName))
+        Keelog searched the web itself and fetched the pages pasted below — \
+        you cannot browse and must not pretend to.
+        Rules:
+        - Write from what those pages say about THIS part, in an owner's-manual \
+        voice: what this part is, where it usually lives on a boat like \
+        \(boat.isEmpty ? "this one" : "\"\(boat)\""), how it is typically \
+        replaced or serviced, and one maintenance tip.
+        - Plain boat-owner words, a few short sentences. No prices, no shopping, \
+        no technical internals words.
+        - Ground it in the pages below; if they don't clearly tell this part \
+        apart from look-alikes, say so plainly in the notes rather than guessing.
+        Output ONLY the complete JSON document matching the schema — no prose, no fences.
+        """
+    }
+
+    /// The fetched-pages user turn: the same instruction, then the
+    /// findings block Keelog assembled (results + read pages).
+    public static func webReadUserInstruction(
+        base: String, findingsText: String
+    ) -> String {
+        "\(base)\n\n\(findingsText)"
+    }
 }
 
 // MARK: - Plain-language copy (Parts pane + Jobs panel; design §3)
@@ -151,7 +221,11 @@ public enum PartPrompts {
 /// "the web" / Keelog's reader, never to internals).
 public enum PartResearchCopy {
     public static let noHelper = ManualCopy.noHelper
-    public static let webHelperNeeded = ManualCopy.webHelperNeeded
+    /// Keelog does the browsing itself now (see `NativeWebLookup`), so a
+    /// non-searching helper is no longer a refusal — only an unreachable
+    /// web is. This is that honest sentence.
+    public static let webUnreachable =
+        "Couldn't reach the web to look this up. Check the internet connection and try again."
     public static let couldNotRead =
         "Keelog asked the web about this part but couldn't read a useable answer back. Nothing was saved — you can try again."
     public static let saveFailed =
@@ -171,13 +245,15 @@ public enum PartResearchCopy {
 // MARK: - Interactive offers run ("Find Offers Online…")
 
 /// The Parts pane's inline web research: ONE bounded call asking for
-/// current retail offers for one part, gated exactly like
-/// `ScheduleLookupPipeline` (the endpoint's `webSearch` capability must
-/// be on, and the `ChatRequest` carries `webSearch: true`). A good run
-/// stores the offer list + refresh stamp on the part through
-/// `PartsRepo.update`; ANY failure stores nothing and hands back the
-/// honest reason to show the owner. This is interactive — no job, no
-/// retry machinery; the owner just tries again.
+/// current retail offers for one part. Two paths, one outcome shape:
+/// with the endpoint's `webSearch` capability the call carries
+/// `webSearch: true` exactly like `ScheduleLookupPipeline`; without it,
+/// Keelog browses itself (`NativeWebLookup` — DuckDuckGo results + the
+/// top pages) and the helper reads only that material. A good run stores
+/// the offer list + refresh stamp on the part through `PartsRepo.update`;
+/// ANY failure stores nothing and hands back the honest reason to show
+/// the owner. This is interactive — no job, no retry machinery; the
+/// owner just tries again.
 public struct PartResearch: Sendable {
     public struct Plan: Sendable {
         public var client: any ProviderClient
@@ -203,6 +279,9 @@ public struct PartResearch: Sendable {
     public var parts: PartsRepo
     public var provider: @Sendable () async -> Plan?
     public var offersMaxTokens: Int
+    /// Keelog's own browsing, used when the helper can't search. Tests
+    /// inject a canned fetcher; production hits the web.
+    public var webLookup: NativeWebLookup
     public var nowProvider: @Sendable () -> Date
 
     private static let log = Logger(subsystem: "com.keelog.app", category: "parts")
@@ -211,11 +290,13 @@ public struct PartResearch: Sendable {
         parts: PartsRepo,
         provider: @escaping @Sendable () async -> Plan?,
         offersMaxTokens: Int = 1200,
+        webLookup: NativeWebLookup = NativeWebLookup(),
         nowProvider: @escaping @Sendable () -> Date = Date.init
     ) {
         self.parts = parts
         self.provider = provider
         self.offersMaxTokens = offersMaxTokens
+        self.webLookup = webLookup
         self.nowProvider = nowProvider
     }
 
@@ -225,22 +306,56 @@ public struct PartResearch: Sendable {
         guard let plan = await provider() else {
             return .unavailable(PartResearchCopy.noHelper)
         }
-        guard plan.capabilities.webSearch else {
-            return .unavailable(PartResearchCopy.webHelperNeeded)
+        let request: ChatRequest
+        if plan.capabilities.webSearch {
+            // Provider-side search: exactly the pre-feature path.
+            request = ChatRequest(
+                system: PartPrompts.offersSystemPrompt(
+                    name: part.name, number: part.partNumber,
+                    category: part.category, systemName: systemName, vesselName: vesselName
+                ),
+                messages: [ChatMessage(
+                    role: .user,
+                    text: PartPrompts.offersUserInstruction(name: part.name, number: part.partNumber)
+                )],
+                schema: PartOffersSchema.schema,
+                maxTokens: offersMaxTokens,
+                webSearch: true
+            )
+        } else {
+            // Keelog browses; the helper reads. No usable findings =
+            // nothing honest to ask, so nothing is sent or stored.
+            let findings = await webLookup.lookUp(
+                query: Self.lookupQuery(
+                    name: part.name, number: part.partNumber,
+                    systemName: systemName, vesselName: vesselName
+                )
+            )
+            guard !findings.isEmpty else {
+                return .unavailable(PartResearchCopy.webUnreachable)
+            }
+            let findingsText = NativeWebLookup.findingsText(findings)
+            request = ChatRequest(
+                system: PartPrompts.offersWebReadSystemPrompt(
+                    name: part.name, number: part.partNumber,
+                    category: part.category, systemName: systemName, vesselName: vesselName
+                ),
+                messages: [ChatMessage(
+                    role: .user,
+                    text: PartPrompts.webReadUserInstruction(
+                        base: PartPrompts.offersUserInstruction(
+                            name: part.name, number: part.partNumber
+                        ),
+                        findingsText: findingsText
+                    )
+                )],
+                schema: PartOffersSchema.schema,
+                // Answer budget scales with the pasted pages like the
+                // manual chunks (~4 chars/token, floor = configured cap).
+                maxTokens: max(offersMaxTokens, min(16_384, findingsText.count / 3)),
+                webLookupSummary: findings.summaryLine
+            )
         }
-        let request = ChatRequest(
-            system: PartPrompts.offersSystemPrompt(
-                name: part.name, number: part.partNumber,
-                category: part.category, systemName: systemName, vesselName: vesselName
-            ),
-            messages: [ChatMessage(
-                role: .user,
-                text: PartPrompts.offersUserInstruction(name: part.name, number: part.partNumber)
-            )],
-            schema: PartOffersSchema.schema,
-            maxTokens: offersMaxTokens,
-            webSearch: true
-        )
         let envelope: PartOffersEnvelope
         do {
             envelope = try await StructuredOutput.run(
@@ -286,6 +401,32 @@ public struct PartResearch: Sendable {
             "offer research stored \(offers.count, privacy: .public) offers for part \(part.id.uuidString, privacy: .public)"
         )
         return .stored(offers)
+    }
+
+    /// The search query Keelog types for itself: the part number wins
+    /// over the name (matching the prompt's own rule); a bare name gets
+    /// a boat qualifier so "impeller" doesn't find car parts; vessel and
+    /// system words sharpen it. Bounded so a chatty shelf label can't
+    /// bloat the search URL.
+    static func lookupQuery(
+        name: String?, number: String?, systemName: String?, vesselName: String?
+    ) -> String {
+        func trimmed(_ raw: String?) -> String {
+            raw?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        }
+        let num = trimmed(number)
+        let nm = trimmed(name)
+        var pieces: [String] = []
+        if !num.isEmpty {
+            pieces.append(num)
+        } else if !nm.isEmpty {
+            pieces.append(nm + " boat part")
+        }
+        let system = trimmed(systemName)
+        if !system.isEmpty { pieces.append(system) }
+        let vessel = trimmed(vesselName)
+        if !vessel.isEmpty { pieces.append(vessel) }
+        return String(pieces.joined(separator: " ").prefix(200))
     }
 
     /// Trim, drop nameless/shopless rows, cap the count. A row the owner
@@ -342,13 +483,15 @@ public struct PartEnrichPayload: Codable, Sendable, Equatable {
     }
 }
 
-/// The `partEnrich` job: ONE web-gated call asking for a short
-/// owner's-manual-style description of one part, written ONLY to
-/// `parts_index.notes_draft` (suggested, never adopted — the owner's
-/// Accept tap is the only path to `notes`). Web gating and the
-/// `ChatRequest.webSearch` flag follow `ScheduleLookupPipeline` exactly.
-/// Failure posture: the job fails through the queue's existing error
-/// trail (redacted by the queue); nothing is written to the part.
+/// The `partEnrich` job: ONE call asking for a short owner's-manual-style
+/// description of one part, written ONLY to `parts_index.notes_draft`
+/// (suggested, never adopted — the owner's Accept tap is the only path to
+/// `notes`). Two paths like `PartResearch`: with the `webSearch`
+/// capability the call carries `webSearch: true` (`ScheduleLookupPipeline`
+/// parity); without it Keelog browses itself and the helper reads the
+/// fetched pages. Failure posture: the job fails through the queue's
+/// existing error trail (redacted by the queue); nothing is written to
+/// the part.
 public struct PartEnrichPipeline: Sendable {
     public struct Deps: Sendable {
         public var parts: PartsRepo
@@ -373,6 +516,9 @@ public struct PartEnrichPipeline: Sendable {
     public var deps: Deps
     public var provider: @Sendable () async -> ProviderPlan?
     public var notesMaxTokens: Int
+    /// Keelog's own browsing, used when the helper can't search. Tests
+    /// inject a canned fetcher; production hits the web.
+    public var webLookup: NativeWebLookup
     public var nowProvider: @Sendable () -> Date
 
     private static let log = Logger(subsystem: "com.keelog.app", category: "parts")
@@ -381,11 +527,13 @@ public struct PartEnrichPipeline: Sendable {
         deps: Deps,
         provider: @escaping @Sendable () async -> ProviderPlan?,
         notesMaxTokens: Int = 700,
+        webLookup: NativeWebLookup = NativeWebLookup(),
         nowProvider: @escaping @Sendable () -> Date = Date.init
     ) {
         self.deps = deps
         self.provider = provider
         self.notesMaxTokens = notesMaxTokens
+        self.webLookup = webLookup
         self.nowProvider = nowProvider
     }
 
@@ -399,24 +547,57 @@ public struct PartEnrichPipeline: Sendable {
         guard let plan = await provider() else {
             throw JobQueue.JobFailure(message: ManualCopy.noHelper, rawPayload: nil)
         }
-        guard plan.capabilities.webSearch else {
-            throw JobQueue.JobFailure(message: ManualCopy.webHelperNeeded, rawPayload: nil)
-        }
         await context.progress(done: 0, of: 1, detail: PartResearchCopy.enriching)
         let vessel = try await deps.vessels.fetch(id: part.vesselId)
-        let request = ChatRequest(
-            system: PartPrompts.enrichSystemPrompt(
-                name: part.name, number: part.partNumber,
-                category: part.category, systemName: nil, vesselName: vessel?.name
-            ),
-            messages: [ChatMessage(
-                role: .user,
-                text: PartPrompts.enrichUserInstruction(name: part.name, number: part.partNumber)
-            )],
-            schema: PartEnrichSchema.schema,
-            maxTokens: notesMaxTokens,
-            webSearch: true
-        )
+        let request: ChatRequest
+        if plan.capabilities.webSearch {
+            // Provider-side search: exactly the pre-feature path.
+            request = ChatRequest(
+                system: PartPrompts.enrichSystemPrompt(
+                    name: part.name, number: part.partNumber,
+                    category: part.category, systemName: nil, vesselName: vessel?.name
+                ),
+                messages: [ChatMessage(
+                    role: .user,
+                    text: PartPrompts.enrichUserInstruction(name: part.name, number: part.partNumber)
+                )],
+                schema: PartEnrichSchema.schema,
+                maxTokens: notesMaxTokens,
+                webSearch: true
+            )
+        } else {
+            // Keelog browses; the helper reads. Zero usable findings (or
+            // an unreachable web) is the honest failure the owner sees.
+            let findings = await webLookup.lookUp(
+                query: PartResearch.lookupQuery(
+                    name: part.name, number: part.partNumber,
+                    systemName: nil, vesselName: vessel?.name
+                )
+            )
+            guard !findings.isEmpty else {
+                throw JobQueue.JobFailure(message: PartResearchCopy.webUnreachable, rawPayload: nil)
+            }
+            let findingsText = NativeWebLookup.findingsText(findings)
+            request = ChatRequest(
+                system: PartPrompts.enrichWebReadSystemPrompt(
+                    name: part.name, number: part.partNumber,
+                    category: part.category, systemName: nil, vesselName: vessel?.name
+                ),
+                messages: [ChatMessage(
+                    role: .user,
+                    text: PartPrompts.webReadUserInstruction(
+                        base: PartPrompts.enrichUserInstruction(
+                            name: part.name, number: part.partNumber
+                        ),
+                        findingsText: findingsText
+                    )
+                )],
+                schema: PartEnrichSchema.schema,
+                // Scales with the pasted pages like the manual chunks.
+                maxTokens: max(notesMaxTokens, min(16_384, findingsText.count / 3)),
+                webLookupSummary: findings.summaryLine
+            )
+        }
         let envelope: PartEnrichEnvelope
         do {
             envelope = try await StructuredOutput.run(
