@@ -141,7 +141,7 @@ final class InvoiceReviewModel {
         guard row.isMaintenance else { return [] }
         var why: [String] = []
         if row.lineCost == nil { why.append("No amount printed for this line — please double-check.") }
-        if row.systemId == nil { why.append("Which system on the boat? Please pick one.") }
+        if row.systemId == nil { why.append("Which system on the boat? Please pick at least one.") }
         if row.taskCode == nil {
             if proposedCodes.contains(where: { $0.lineDescription == row.description }) {
                 why.append("Keelog suggests a new category — accept it to add it.")
@@ -280,6 +280,19 @@ final class InvoiceReviewModel {
         var updated = row
         if Lifecycle.canTransition(row.state, to: target) { updated.state = target }
         updated.isMaintenance = isMaintenance
+        updated.updatedAt = Date()
+        _ = try? await workItems.update(updated)
+        await reloadRows()
+    }
+
+    /// SchemaV8 multi-system edit: ONE update rewrites the row's whole
+    /// association set — the first id is the main/display system (and
+    /// stays the interchange's `systemId`, v1 semantics untouched), the
+    /// rest become the extra join tags in tick order.
+    func setRow(_ row: WorkItem, systemIDs: [UUID]) async {
+        var updated = row
+        updated.systemId = systemIDs.first
+        updated.additionalSystemIds = Array(systemIDs.dropFirst())
         updated.updatedAt = Date()
         _ = try? await workItems.update(updated)
         await reloadRows()

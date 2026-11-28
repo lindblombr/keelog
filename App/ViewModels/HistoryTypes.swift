@@ -8,6 +8,8 @@ import KeelogDomain
 /// via `KeelogDomain.HoursResolver`, source document name).
 struct HistoryRow: Identifiable, Hashable {
     let item: WorkItem
+    /// Every associated system's name, main first, comma-joined
+    /// ("Port, Starboard" — SchemaV8); nil renders "No system yet".
     let systemName: String?
     let taskLabel: String?
     let taskGroup: String?
@@ -55,6 +57,9 @@ enum HistoryGroupMode: String, CaseIterable, Identifiable {
 /// Everything except system / date / description is optional (WI-011 card).
 struct ManualWorkDraft {
     var systemID: UUID?
+    /// SchemaV8: extra systems the line covers beyond the main one
+    /// (`systemID`). Kept in tick order after the main system.
+    var additionalSystemIDs: [UUID] = []
     var performedOn: Date = Date()
     var description: String = ""
     var partNumber: String = ""
@@ -63,8 +68,18 @@ struct ManualWorkDraft {
     var lineCostText: String = ""
     var taskCode: String?
     /// Optional inline meter reading (FR-5): logged as a confirmed manual
-    /// entry alongside the work item.
+    /// entry alongside the work item — against the MAIN system.
     var hoursText: String = ""
+
+    /// Checklist order: main system first, extras after (what
+    /// `SystemChecklistMenu` binds to).
+    var associatedOrder: [UUID] {
+        get { ([systemID] + additionalSystemIDs).compactMap { $0 } }
+        set {
+            systemID = newValue.first
+            additionalSystemIDs = Array(newValue.dropFirst())
+        }
+    }
 
     var trimmedDescription: String {
         description.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -75,6 +90,8 @@ struct ManualWorkDraft {
 /// Edit bundle the detail sheet hands back (all fields first-class truth).
 struct WorkItemEdit {
     var systemID: UUID?
+    /// SchemaV8 extra associations beyond the main system, tick order.
+    var additionalSystemIDs: [UUID] = []
     var performedOn: Date
     var description: String
     var partNumber: String
@@ -82,6 +99,15 @@ struct WorkItemEdit {
     var unitCostText: String
     var lineCostText: String
     var taskCode: String?
+
+    /// Checklist order: main system first, extras after.
+    var associatedOrder: [UUID] {
+        get { ([systemID] + additionalSystemIDs).compactMap { $0 } }
+        set {
+            systemID = newValue.first
+            additionalSystemIDs = Array(newValue.dropFirst())
+        }
+    }
 
     var trimmedDescription: String {
         description.trimmingCharacters(in: .whitespacesAndNewlines)

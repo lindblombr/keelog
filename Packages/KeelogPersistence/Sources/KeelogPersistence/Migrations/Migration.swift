@@ -30,6 +30,7 @@ public enum Migrations {
         SchemaV5.migration,
         SchemaV6.migration,
         SchemaV7.migration,
+        SchemaV8.migration,
     ]
 }
 

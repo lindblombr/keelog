@@ -196,4 +196,53 @@ struct MatcherTests {
         #expect(s.storedMatch().confirmed == false)  // even a 1.0 model verdict
         #expect(s.method == .model)
     }
+
+    // MARK: SchemaV8 — multi-system work rows
+
+    @Test("multi-system row: BOTH engines' schedules auto-confirm (clubbed oil change credits both)")
+    func multiSystemCreditsBothEngines() throws {
+        // One invoice line covering both engines: primary Port, extra
+        // Starboard. Two confirmed-off-the-same-row parts + same task.
+        let portItem = maint(title: "Oil change — Port", systemID: system)
+        let stbdItem = maint(title: "Oil change — Starboard", systemID: other)
+        let both = WorkItem(
+            vesselId: vessel, systemId: system, additionalSystemIds: [other],
+            performedOn: Date(timeIntervalSince1970: 1_800_000_000),
+            description: "changed oil and filter on both engines",
+            partNumber: "710-22-863786A1", taskCode: "IMP-RAW",
+            state: .confirmed, source: .extraction
+        )
+        // The three-of-three door fires for EACH associated system…
+        #expect(Matcher.autoConfirmable(work: both, item: portItem))
+        #expect(Matcher.autoConfirmable(work: both, item: stbdItem))
+        let portConfirmed = try #require(Matcher.autoConfirm(work: both, item: portItem))
+        let stbdConfirmed = try #require(Matcher.autoConfirm(work: both, item: stbdItem))
+        #expect(portConfirmed.confirmedWorkMatch.confirmed)
+        #expect(stbdConfirmed.confirmedWorkMatch.confirmed)
+        // …and the taxonomy suggestion path widens the same way.
+        let taxonomyWork = workItem(part: nil, systemID: system)
+        let tagged = WorkItem(
+            id: taxonomyWork.id, vesselId: vessel, systemId: system,
+            additionalSystemIds: [other], performedOn: taxonomyWork.performedOn,
+            description: taxonomyWork.description, partNumber: nil,
+            taskCode: taxonomyWork.taskCode, state: .confirmed, source: .manual
+        )
+        #expect(Matcher.suggest(work: tagged, item: maint(systemID: system)) != nil)
+        #expect(Matcher.suggest(work: tagged, item: maint(systemID: other)) != nil)
+        // A system the row is NOT tagged to still gets nothing.
+        let third = UUID()
+        #expect(Matcher.autoConfirmable(work: both, item: maint(systemID: third)) == false)
+        #expect(Matcher.suggest(work: tagged, item: maint(systemID: third)) == nil)
+    }
+
+    @Test("single-system rows keep the exact pre-v8 answers (widening is the ONLY change)")
+    func singleSystemBehaviourUnchanged() {
+        // Primary-only match: yes. A row with NO system never shares
+        // one (even when the item has none — pre-v8 rule preserved).
+        #expect(Matcher.sharesSystem(work: workItem(), item: maint()))
+        #expect(Matcher.sharesSystem(work: workItem(systemID: nil), item: maint()) == false)
+        #expect(Matcher.sharesSystem(work: workItem(systemID: nil), item: maint(systemID: nil)) == false)
+        #expect(Matcher.sharesSystem(work: workItem(), item: maint(systemID: other)) == false)
+        #expect(Matcher.sharesSystem(work: workItem(), item: maint(systemID: nil)) == false)
+    }
 }

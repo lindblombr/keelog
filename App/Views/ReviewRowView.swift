@@ -103,18 +103,17 @@ struct ReviewRowView: View {
     }
 
     private var systemPicker: some View {
-        Picker("System", selection: Binding<UUID?>(
-            get: { row.systemId },
-            set: { newValue in Task { await model.updateRow(row, systemID: newValue) } }
-        )) {
-            Text("Which system?").tag(UUID?.none)
-            ForEach(model.boatSystems) { system in
-                Text(system.name).tag(Optional(system.id))
-            }
-        }
-        .pickerStyle(.menu)
-        .fixedSize()
-        .accessibilityIdentifier("review-row-system-\(row.id.uuidString)")
+        // SchemaV8 multi-select: tick every system the line covered —
+        // the first ticked stays the main one (display + meter + JSON).
+        SystemChecklistMenu(
+            systems: model.boatSystems,
+            orderedSelection: Binding(
+                get: { row.associatedSystemIds },
+                set: { newValue in Task { await model.setRow(row, systemIDs: newValue) } }
+            ),
+            emptyLabel: "Which systems?",
+            accessibilityIdentifier: "review-row-system-\(row.id.uuidString)"
+        )
     }
 
     private var taskPicker: some View {

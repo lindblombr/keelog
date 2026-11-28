@@ -5,6 +5,9 @@ import KeelogDomain
 /// date range / taskCode / state / free-text).
 public struct WorkItemQuery: Sendable, Equatable {
     public var vesselId: UUID?
+    /// SchemaV8: matches rows whose PRIMARY system **or** any
+    /// `work_item_systems` association equals this id (a clubbed
+    /// Port+Starboard row is found by either engine).
     public var systemId: UUID?
     /// Inclusive `performed_on` lower bound (day granularity).
     public var performedFrom: Date?
@@ -39,9 +42,15 @@ public struct WorkItemQuery: Sendable, Equatable {
     }
 }
 
-/// `work_items` table (architecture §5). The only writer of draft rows the
-/// extraction pipeline produces; lifecycle transitions stay legal via
-/// `KeelogDomain.Lifecycle` (callers check; storage does not police them).
+/// `work_items` table (architecture §5) + the SchemaV8 `work_item_systems`
+/// join table. The only writer of draft rows the extraction pipeline
+/// produces; lifecycle transitions stay legal via `KeelogDomain.Lifecycle`
+/// (callers check; storage does not police them).
+///
+/// SchemaV8 multi-system discipline: `work_items.system_id` remains the
+/// PRIMARY/display system; the full association set (primary included)
+/// lives in `work_item_systems` and lands on `WorkItem.additionalSystemIds`
+/// (storage-local — the extra ids, primary excluded) on every fetch.
 public struct WorkItemRepo: Sendable {
     public let db: SQLDB
 
@@ -58,9 +67,22 @@ public struct WorkItemRepo: Sendable {
             + " is_maintenance, source, provenance, created_at, updated_at)"
             + " VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);"
 
+    /// Join-table write path: the FULL association set (primary first,
+    /// extras after, deduped by `associatedSystemIds`). OR IGNORE keeps a
+    /// hand-edited duplicate from ever colliding with the composite PK.
+    private static let joinInsertSQL =
+        "INSERT OR IGNORE INTO work_item_systems(work_item_id, system_id) VALUES(?, ?);"
+
+    /// Chunked `IN (…)` page size (SQLite variable limits; vessel-scale
+    /// lists stay far below it anyway).
+    private static let joinReadChunk = 500
+
     @discardableResult
     public func insert(_ item: WorkItem) async throws -> WorkItem {
-        try await db.run(Self.insertSQL, params: [item.id.uuidString] + (try Self.bind(item)))
+        try await db.transaction { db in
+            try await db.run(Self.insertSQL, params: [item.id.uuidString] + (try Self.bind(item)))
+            try await Self.writeJoins(item, db: db)
+        }
         return item
     }
 
@@ -72,6 +94,7 @@ public struct WorkItemRepo: Sendable {
         try await db.transaction { db in
             for item in items {
                 try await db.run(Self.insertSQL, params: [item.id.uuidString] + (try Self.bind(item)))
+                try await Self.writeJoins(item, db: db)
             }
             return items.count
         }
@@ -79,21 +102,37 @@ public struct WorkItemRepo: Sendable {
 
     @discardableResult
     public func update(_ item: WorkItem) async throws -> Bool {
-        return try await db.runReturningChanges(
-            "UPDATE work_items SET vessel_id = ?, system_id = ?, document_id = ?,"
-                + " performed_on = ?, description = ?, part_number = ?, qty = ?, unit_cost = ?,"
-                + " line_cost = ?, task_code = ?, state = ?, is_maintenance = ?, source = ?,"
-                + " provenance = ?, created_at = ?, updated_at = ? WHERE id = ?;",
-            params: try Self.bind(item) + [item.id.uuidString]
-        ) > 0
-   }
+        return try await db.transaction { db in
+            let changed = try await db.runReturningChanges(
+                "UPDATE work_items SET vessel_id = ?, system_id = ?, document_id = ?,"
+                    + " performed_on = ?, description = ?, part_number = ?, qty = ?, unit_cost = ?,"
+                    + " line_cost = ?, task_code = ?, state = ?, is_maintenance = ?, source = ?,"
+                    + " provenance = ?, created_at = ?, updated_at = ? WHERE id = ?;",
+                params: try Self.bind(item) + [item.id.uuidString]
+            ) > 0
+            // Join rows are rewritten wholesale inside the same
+            // transaction (only when the row exists — a no-such-id
+            // UPDATE must not plant FK-violating joins): the
+            // association set is `item`'s, and a failed UPDATE never
+            // leaves orphan joins behind.
+            if changed {
+                try await db.runReturningChanges(
+                    "DELETE FROM work_item_systems WHERE work_item_id = ?;",
+                    params: [item.id.uuidString]
+                )
+                try await Self.writeJoins(item, db: db)
+            }
+            return changed
+        }
+    }
 
     public func fetch(id: UUID) async throws -> WorkItem? {
         let row = try await db.rows(
             "SELECT " + Self.columns + " FROM work_items WHERE id = ?;",
             params: [id.uuidString]
         ).first
-        return try row.map(Self.workItem)
+        guard let item = try row.map(Self.workItem) else { return nil }
+        return try await withJoins([item]).first
     }
 
     /// Filtered list, most recent work first. SQL text is assembled from
@@ -106,7 +145,12 @@ public struct WorkItemRepo: Sendable {
             params.append(vesselId.uuidString)
         }
         if let systemId = query.systemId {
-            sql += " AND system_id = ?"
+            // SchemaV8: the filter matches the PRIMARY system OR any
+            // join-table association (one bound value twice; static
+            // fragments only — no interpolation).
+            sql += " AND (system_id = ? OR id IN"
+                + " (SELECT work_item_id FROM work_item_systems WHERE system_id = ?))"
+            params.append(systemId.uuidString)
             params.append(systemId.uuidString)
         }
         if let from = query.performedFrom {
@@ -134,7 +178,7 @@ public struct WorkItemRepo: Sendable {
         }
         sql += " ORDER BY performed_on DESC, id ASC;"
         let rows = try await db.rows(sql, params: params)
-        return try rows.map(Self.workItem)
+        return try await withJoins(rows.map(Self.workItem))
     }
 
     public func list(documentID: UUID) async throws -> [WorkItem] {
@@ -143,7 +187,7 @@ public struct WorkItemRepo: Sendable {
                 + " ORDER BY performed_on DESC, id ASC;",
             params: [documentID.uuidString]
         )
-        return try rows.map(Self.workItem)
+        return try await withJoins(rows.map(Self.workItem))
     }
 
     /// Σ `line_cost` per vessel. Non-maintenance (bookkeeping) lines are
@@ -151,6 +195,8 @@ public struct WorkItemRepo: Sendable {
     /// `excludedBookkeeping` / `pendingEstimate` never count toward totals
     /// ("estimates never count as maintenance spend" — design L2,
     /// orchestrator ruling 2026-11-26 folded into WI-010).
+    /// SchemaV8 cost honesty: the join table NEVER enters this sum — one
+    /// logged row counts once, however many systems it covers.
     public func totalCost(vesselID: UUID, includeNonMaintenance: Bool = false) async throws -> Double {
         var sql = "SELECT COALESCE(SUM(line_cost), 0) FROM work_items"
             + " WHERE vessel_id = ? AND state NOT IN ('rejected', 'excludedBookkeeping', 'pendingEstimate')"
@@ -172,7 +218,7 @@ public struct WorkItemRepo: Sendable {
         }
         sql += " ORDER BY created_at DESC, id ASC;"
         let rows = try await db.rows(sql, params: params)
-        return try rows.map(Self.workItem)
+        return try await withJoins(rows.map(Self.workItem))
     }
 
     /// Delete-by-document (re-run of an extraction drops its drafts first).
@@ -189,6 +235,50 @@ public struct WorkItemRepo: Sendable {
     public func delete(id: UUID) async throws -> Bool {
         return try await db.runReturningChanges("DELETE FROM work_items WHERE id = ?;", params: [id.uuidString]) > 0
    }
+
+    /// Write the row's full association set (primary first, extras after
+    /// — deduped inside `associatedSystemIds`) into the join table.
+    private static func writeJoins(_ item: WorkItem, db: SQLDB) async throws {
+        for systemID in item.associatedSystemIds {
+            try await db.run(
+                joinInsertSQL,
+                params: [item.id.uuidString, systemID.uuidString]
+            )
+        }
+    }
+
+    /// Attach join-table extras to freshly read rows: one batched
+    /// `WHERE work_item_id IN (…)` SELECT per ≤ `joinReadChunk` rows
+    /// (vessel-scale lists — the WI-004 no-per-row-queries discipline).
+    private func withJoins(_ items: [WorkItem]) async throws -> [WorkItem] {
+        guard !items.isEmpty else { return items }
+        var extras: [UUID: [UUID]] = [:]
+        for chunk in stride(from: 0, to: items.count, by: Self.joinReadChunk).map({
+            Array(items[$0..<min($0 + Self.joinReadChunk, items.count)])
+        }) {
+            let placeholders = chunk.map { _ in "?" }.joined(separator: ", ")
+            let rows = try await db.rows(
+                "SELECT work_item_id, system_id FROM work_item_systems"
+                    + " WHERE work_item_id IN (" + placeholders + ")"
+                    + " ORDER BY work_item_id, system_id;",
+                params: chunk.map { $0.id.uuidString }
+            )
+            for row in rows {
+                let rowID = row.rowID()
+                let workID = try row.requireUUID("work_item_id", rowID: rowID)
+                let systemID = try row.requireUUID("system_id", rowID: rowID)
+                extras[workID, default: []].append(systemID)
+            }
+        }
+        return items.map { item in
+            var updated = item
+            // The join table stores the FULL set (primary included);
+            // the storage-local field carries only the extras.
+            updated.additionalSystemIds = (extras[item.id] ?? [])
+                .filter { $0 != item.systemId }
+            return updated
+        }
+    }
 
     /// Column-order params for the shared INSERT/UPDATE bodies **without**
     /// the id: insert prepends it, update appends it (WHERE id = ?).

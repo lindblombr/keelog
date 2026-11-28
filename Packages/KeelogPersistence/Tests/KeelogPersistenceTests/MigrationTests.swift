@@ -204,6 +204,12 @@ private let expectedTables: [(table: String, columns: [Spec])] = [
         col("key", "TEXT", nn: true, pk: 1), // WITHOUT ROWID forces NOTNULL on PK
         col("value", "TEXT"),
     ]),
+    ("work_item_systems", [
+        // SchemaV8: composite PK — work_item_id CASCADEs with the work
+        // row; system_id is guarded by the §18 referencingCount.
+        col("work_item_id", "TEXT", nn: true, pk: 1),
+        col("system_id", "TEXT", nn: true, pk: 2),
+    ]),
 ]
 
 private func tableInfo(_ db: SQLDB, _ table: String) async throws -> [Spec] {
@@ -225,15 +231,15 @@ private func tableInfo(_ db: SQLDB, _ table: String) async throws -> [Spec] {
 
 // MARK: - Tests
 
-@Test("migrate v0→v7: version stamped, 16 tables, created_at ISO-8601 UTC")
+@Test("migrate v0→v8: version stamped, 17 tables, created_at ISO-8601 UTC")
 func migrateFreshDatabaseToV1() async throws {
     let db = try SQLDB.openMemory()
     #expect(try await db.currentSchemaVersion() == 0)
 
     let applied = try await db.migrate()
-    #expect(applied == [1, 2, 3, 4, 5, 6, 7])
-    #expect(try await db.currentSchemaVersion() == 7)
-    #expect(try await db.scalar("SELECT value FROM meta WHERE key = 'schema_version';") == .text("7"))
+    #expect(applied == [1, 2, 3, 4, 5, 6, 7, 8])
+    #expect(try await db.currentSchemaVersion() == 8)
+    #expect(try await db.scalar("SELECT value FROM meta WHERE key = 'schema_version';") == .text("8"))
 
     // created_at stamped on first migration, ISO-8601 UTC.
     let created = textOf(try await db.scalar("SELECT value FROM meta WHERE key = 'created_at';"))
@@ -245,7 +251,8 @@ func migrateFreshDatabaseToV1() async throws {
     #expect(createdValue.hasSuffix("Z"))
 
     // Exact table set (§5 has 14 tables at v1 + learned_chunks at v2
-    // + provider_call_log at v4 = 16; v5/v6 only add columns).
+    // + provider_call_log at v4 + work_item_systems at v8 = 17;
+    // v5/v6/v7 only add columns).
     let names = try await db
         .query("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name;")
         .compactMap { $0.first?.textValue }
@@ -253,11 +260,11 @@ func migrateFreshDatabaseToV1() async throws {
 
     // Migrations are idempotent: a second pass applies nothing.
     #expect(try await db.migrate().isEmpty)
-    #expect(try await db.currentSchemaVersion() == 7)
+    #expect(try await db.currentSchemaVersion() == 8)
     try await db.close()
 }
 
-@Test("§5 + SchemaV2 contract: PRAGMA table_info matches the embedded expected map for all 16 tables")
+@Test("§5 + SchemaV2 contract: PRAGMA table_info matches the embedded expected map for all 17 tables")
 func schemaMatchesArchitectureSpec() async throws {
     let db = try await migratedMemoryDB()
     for entry in expectedTables {
@@ -273,7 +280,7 @@ func schemaMatchesArchitectureSpec() async throws {
     try await db.close()
 }
 
-@Test("§5 + SchemaV2 contract: named indexes doc_sha / inv_dedupe / match_pair / hour_doc exist, UNIQUE per spec text where specced")
+@Test("§5 + SchemaV2 contract: named indexes doc_sha / inv_dedupe / match_pair / hour_doc / wis_system exist, UNIQUE per spec text where specced")
 func namedIndexesMatchSpec() async throws {
     let db = try await migratedMemoryDB()
     let indexes = try await db.rows(
@@ -285,6 +292,7 @@ func namedIndexesMatchSpec() async throws {
         "inv_dedupe": "CREATE UNIQUE INDEX inv_dedupe ON invoices(dedupe_key);",
         "match_pair": "CREATE UNIQUE INDEX match_pair ON matches(maintenance_item_id, work_item_id);",
         "provider_call_log_called_at": "CREATE INDEX provider_call_log_called_at ON provider_call_log(called_at);", // v4
+        "wis_system": "CREATE INDEX wis_system ON work_item_systems(system_id);", // v8
     ]
     #expect(indexes.compactMap { textOf($0["name"]) } == spec.keys.sorted())
     for row in indexes {
@@ -347,6 +355,10 @@ func foreignKeyEdgesMatchSpec() async throws {
         ("parts_index", "system_id", "systems"),
         ("matches", "maintenance_item_id", "maintenance_items"),
         ("matches", "work_item_id", "work_items"),
+        // SchemaV8 join table: work rows CASCADE, systems are guarded
+        // by the §18 referencingCount (no CASCADE).
+        ("work_item_systems", "work_item_id", "work_items"),
+        ("work_item_systems", "system_id", "systems"),
         // NOTE: §5 deliberately declares jobs.vessel_id WITHOUT a REFERENCES
         // clause — this test mirrors the spec, not what we might prefer.
     ]
@@ -400,8 +412,8 @@ func failedMigrationRollsBack() async throws {
     }
     #expect(try await db.currentSchemaVersion() == 0)
     #expect(try await db.tableExists("ok") == false) // DDL inside the txn undone
-    // The real registry can still land cleanly afterwards (v1 → v7).
-    #expect(try await db.migrate() == [1, 2, 3, 4, 5, 6, 7])
+    // The real registry can still land cleanly afterwards (v1 → v8).
+    #expect(try await db.migrate() == [1, 2, 3, 4, 5, 6, 7, 8])
     try await db.close()
 }
 
@@ -442,7 +454,7 @@ func v1FileUpgradesToV2WithLiveData() async throws {
 
     // Re-open with the full registry: only v2 applies, the row survives.
     let db2 = try SQLDB(fileURL: url)
-    #expect(try await db2.migrate() == [2, 3, 4, 5, 6, 7])
+    #expect(try await db2.migrate() == [2, 3, 4, 5, 6, 7, 8])
     let fetched = try await HourRepo(db: db2).fetch(id: readingID)
     #expect(fetched?.hours == 123.5)
     #expect(fetched?.documentId == nil)
@@ -461,7 +473,7 @@ func migratedFileDatabaseReopensByteStable() async throws {
     // WAL is persistent in the file header once set (§5 line 114).
     #expect(try await db.scalar("PRAGMA journal_mode;") == .text("wal"))
     #expect(try await db.scalar("PRAGMA foreign_keys;") == .int(1))
-    #expect(try await db.migrate() == [1, 2, 3, 4, 5, 6, 7])
+    #expect(try await db.migrate() == [1, 2, 3, 4, 5, 6, 7, 8])
     // Write a row so the file is not a pristine empty schema, then close.
     try await insertVessel(db, id: "fixture-vessel")
     try await db.close()
@@ -473,7 +485,7 @@ func migratedFileDatabaseReopensByteStable() async throws {
 
     // Re-open, re-run migrate (must be a pure no-op), close: byte-stable.
     let db2 = try SQLDB(fileURL: url)
-    #expect(try await db2.currentSchemaVersion() == 7)
+    #expect(try await db2.currentSchemaVersion() == 8)
     #expect(try await db2.migrate().isEmpty)
     #expect(try await db2.scalar("PRAGMA integrity_check;") == .text("ok"))
     #expect(try await db2.scalar("SELECT name FROM vessels WHERE id = 'fixture-vessel';") == .text("Test Boat"))
@@ -500,12 +512,12 @@ func v5FileUpgradesToV6WithLiveData() async throws {
         ]
     )
     // v6 alone applies when the target stops at v6; the row survives
-    // intact. (The repo itself is v7-aware from this wave on, so every
-    // repo read/write below happens after the registry lands v7 too.)
+    // intact. (The repo itself is v7-aware from that wave on, so every
+    // repo read/write below happens after the registry lands v7+v8 too.)
     #expect(try await db.migrate(upTo: 6) == [6])
     #expect(try await db.currentSchemaVersion() == 6)
-    #expect(try await db.migrate() == [7])
-    #expect(try await db.currentSchemaVersion() == 7)
+    #expect(try await db.migrate() == [7, 8])
+    #expect(try await db.currentSchemaVersion() == 8)
     let fetched = try await PartsRepo(db: db).fetch(id: partID)
     #expect(fetched?.partNumber == "18-6342")
     #expect(fetched?.category == "Engine")
@@ -550,9 +562,10 @@ func v6PartRowUpgradesToV7WithLiveData() async throws {
             "Owner-accepted note", nil as String?, nil as String?, nil as String?,
         ]
     )
-    // Only v7 applies now; the row survives intact.
-    #expect(try await db.migrate() == [7])
-    #expect(try await db.currentSchemaVersion() == 7)
+    // Only v7 + v8 apply now; the row survives intact (v8 touches
+    // work_items only — this fixture has none).
+    #expect(try await db.migrate() == [7, 8])
+    #expect(try await db.currentSchemaVersion() == 8)
     let fetched = try await PartsRepo(db: db).fetch(id: partID)
     #expect(fetched?.partNumber == "18-6342")
     #expect(fetched?.category == "Engine")

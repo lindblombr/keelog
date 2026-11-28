@@ -140,7 +140,9 @@ public struct TriggerOutcome: Sendable, Equatable, Codable {
 ///   ties resolve to the larger hours-at-service, then id-ascending
 ///   (deterministic). A confirmed match on a rejected/non-maintenance work
 ///   row never anchors. Hours-at-service uses `HoursResolver`
-///   (confirmed readings only, ≤ performed_on, same system — L5).
+///   (confirmed readings only, ≤ performed_on, same system — L5; for a
+///   multi-system work row the item's own meter wins when the row is
+///   tagged to it, SchemaV8).
 ///   `baselineHours` is the fallback hours-anchor whenever no resolved
 ///   reading exists at the anchor date.
 /// - **months**: `anchorDate + M months` via `Calendar(.gregorian)`, UTC
@@ -290,8 +292,17 @@ public enum Scheduler: Sendable {
         let anchorHours = anchor?.hours
         // Hours trigger measures on the anchor's system (the meter the
         // work happened against), falling back to the item's system.
-        let hoursSystem = anchor?.workItemId.flatMap { id in
-            index.workByID[id]?.systemId
+        // SchemaV8: when the anchor row is multi-system, prefer the
+        // SCHEDULE ITEM's system when the row is tagged to it — a
+        // clubbed Port+Starboard row matched to the Starboard schedule
+        // measures on the Starboard meter, not the primary system's.
+        let hoursSystem = anchor?.workItemId.flatMap { id -> UUID? in
+            guard let row = index.workByID[id] else { return item.systemId }
+            if let itemSystem = item.systemId,
+               row.additionalSystemIds.contains(itemSystem) {
+                return itemSystem
+            }
+            return row.systemId ?? item.systemId
         } ?? item.systemId
 
         // --- per-trigger evaluation -------------------------------------
@@ -441,7 +452,17 @@ public enum Scheduler: Sendable {
                   row.vesselId == item.vesselId,
                   row.state == .confirmed, row.isMaintenance
             else { return nil }
-            let systemID = row.systemId ?? item.systemId
+            // SchemaV8: a multi-system row measured against THIS item's
+            // schedule uses this item's meter when it is tagged to it
+            // (mirrors the `hoursSystem` rule above); otherwise the
+            // row's primary system wins, exactly as before.
+            let systemID: UUID?
+            if let itemSystem = item.systemId,
+               row.additionalSystemIds.contains(itemSystem) {
+                systemID = itemSystem
+            } else {
+                systemID = row.systemId ?? item.systemId
+            }
             let atService = systemID.flatMap {
                 index.readingAtOrBefore(row.performedOn, systemID: $0)?.hours
             }

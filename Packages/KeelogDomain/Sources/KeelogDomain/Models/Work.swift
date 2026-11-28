@@ -22,7 +22,21 @@ public struct WorkItem: Codable, Sendable, Identifiable, Hashable {
 
     public var id: UUID
     public var vesselId: UUID
+    /// The row's PRIMARY system: the first associated one (display label,
+    /// meter attachment and the JSON interchange all key on it). Extra
+    /// systems a line also covers (an invoice that clubs both engines
+    /// into one row) live in `additionalSystemIds`.
     public var systemId: UUID?
+    /// SchemaV8: systems beyond `systemId` this line of work covers
+    /// (`work_item_systems` join rows; the primary is NOT repeated
+    /// here). Storage-local by design: deliberately absent from
+    /// `CodingKeys` — the JSON interchange v1 does NOT carry it (v1
+    /// files stay byte-identical, `systemId` keeps its v1 semantics),
+    /// joins the v2 interchange together with the other storage-local
+    /// fields (`PartRef.category`, parts notes/offers/fitment,
+    /// `MaintenanceItem.snoozedUntil`), and equality/hash ignore it
+    /// exactly like those fields.
+    public var additionalSystemIds: [UUID] = []
     public var documentId: UUID?
     /// Date performed (`performed_on`, exported as YYYY-MM-DD).
     public var performedOn: Date
@@ -43,6 +57,7 @@ public struct WorkItem: Codable, Sendable, Identifiable, Hashable {
         id: UUID = UUID(),
         vesselId: UUID,
         systemId: UUID? = nil,
+        additionalSystemIds: [UUID] = [],
         documentId: UUID? = nil,
         performedOn: Date,
         description: String,
@@ -61,6 +76,7 @@ public struct WorkItem: Codable, Sendable, Identifiable, Hashable {
         self.id = id
         self.vesselId = vesselId
         self.systemId = systemId
+        self.additionalSystemIds = additionalSystemIds
         self.documentId = documentId
         self.performedOn = performedOn
         self.description = description
@@ -77,10 +93,22 @@ public struct WorkItem: Codable, Sendable, Identifiable, Hashable {
         self.updatedAt = updatedAt
     }
 
+    /// Every system this line touches: the primary first, then the extra
+    /// associations (deduped — the primary is never counted twice).
+    public var associatedSystemIds: [UUID] {
+        var seen = Set<UUID>()
+        return ([systemId] + additionalSystemIds).compactMap { id in
+            guard let id, seen.insert(id).inserted else { return nil }
+            return id
+        }
+    }
+
     enum CodingKeys: String, CodingKey {
         case id
         case vesselId
         case systemId
+        // `additionalSystemIds` intentionally NOT here — the JSON
+        // interchange v1 stays byte-identical (see the property doc).
         case documentId
         case performedOn
         case description
@@ -95,6 +123,40 @@ public struct WorkItem: Codable, Sendable, Identifiable, Hashable {
         case provenance
         case createdAt
         case updatedAt
+    }
+
+    /// Equality/hash ignore `additionalSystemIds` for the same reason the
+    /// JSON does: it is storage-local association state, not the logged
+    /// line itself (mirrors `PartRef`).
+    public static func == (lhs: WorkItem, rhs: WorkItem) -> Bool {
+        lhs.id == rhs.id && lhs.vesselId == rhs.vesselId && lhs.systemId == rhs.systemId
+            && lhs.documentId == rhs.documentId && lhs.performedOn == rhs.performedOn
+            && lhs.description == rhs.description && lhs.partNumber == rhs.partNumber
+            && lhs.qty == rhs.qty && lhs.unitCost == rhs.unitCost && lhs.lineCost == rhs.lineCost
+            && lhs.taskCode == rhs.taskCode && lhs.state == rhs.state
+            && lhs.isMaintenance == rhs.isMaintenance && lhs.source == rhs.source
+            && lhs.provenance == rhs.provenance && lhs.createdAt == rhs.createdAt
+            && lhs.updatedAt == rhs.updatedAt
+    }
+
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(id)
+        hasher.combine(vesselId)
+        hasher.combine(systemId)
+        hasher.combine(documentId)
+        hasher.combine(performedOn)
+        hasher.combine(description)
+        hasher.combine(partNumber)
+        hasher.combine(qty)
+        hasher.combine(unitCost)
+        hasher.combine(lineCost)
+        hasher.combine(taskCode)
+        hasher.combine(state)
+        hasher.combine(isMaintenance)
+        hasher.combine(source)
+        hasher.combine(provenance)
+        hasher.combine(createdAt)
+        hasher.combine(updatedAt)
     }
 }
 

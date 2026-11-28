@@ -130,10 +130,12 @@ final class StatusViewModel {
                 allMatches += try await matches.list(maintenanceItemID: item.id)
             }
             // Hour readings per touched system (Scheduler filters to
-            // confirmed readings internally — design L5).
+            // confirmed readings internally — design L5). SchemaV8:
+            // EVERY associated system of a work row (a clubbed
+            // Port+Starboard line measures against either meter).
             var systemIDs: Set<UUID> = []
             for item in items { if let s = item.systemId { systemIDs.insert(s) } }
-            for w in work { if let s = w.systemId { systemIDs.insert(s) } }
+            for w in work { for s in w.associatedSystemIds { systemIDs.insert(s) } }
             var allHours: [HourEntry] = []
             for s in systemIDs {
                 allHours += try await hours.timeline(vesselID: vesselID, systemID: s)

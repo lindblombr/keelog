@@ -51,13 +51,15 @@ struct AddWorkSheet: View {
             .padding(16)
 
             Form {
-                Picker("System", selection: $draft.systemID) {
-                    Text("Pick which system…").tag(UUID?.none)
-                    ForEach(vm.boatSystems) { system in
-                        Text(system.name).tag(Optional(system.id))
-                    }
-                }
-                .accessibilityIdentifier("history-add-system")
+                SystemChecklistMenu(
+                    systems: vm.boatSystems,
+                    orderedSelection: $draft.associatedOrder,
+                    emptyLabel: "Pick which systems…",
+                    accessibilityIdentifier: "history-add-system"
+                )
+                Text("Tick every system the job covered — the first one you tick is the main one (its label and meter lead the record).")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
 
                 DatePicker("Date done", selection: $draft.performedOn, displayedComponents: .date)
                     .accessibilityIdentifier("history-add-date")
@@ -109,7 +111,7 @@ struct AddWorkSheet: View {
                         .accessibilityIdentifier("history-add-hours")
                     Text(draft.systemID == nil
                          ? "Pick a system first — the reading belongs to that engine."
-                         : "Reading as of the date above. It lands in the hour log and the row picks it up right away.")
+                         : "Reading as of the date above. It lands on the main system's hour log (the first one you ticked) and the row picks it up right away.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }

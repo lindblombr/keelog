@@ -52,6 +52,7 @@ struct WorkItemDetailSheet: View {
         let item = row.item
         edit = WorkItemEdit(
             systemID: item.systemId,
+            additionalSystemIDs: item.additionalSystemIds,
             performedOn: HistoryViewModel.localDay(item.performedOn),
             description: item.description,
             partNumber: item.partNumber ?? "",
@@ -90,13 +91,15 @@ struct WorkItemDetailSheet: View {
             .padding(16)
 
             Form {
-                Picker("System", selection: draft.systemID) {
-                    Text("No system").tag(UUID?.none)
-                    ForEach(vm.boatSystems) { system in
-                        Text(system.name).tag(Optional(system.id))
-                    }
-                }
-                .accessibilityIdentifier("detail-system")
+                SystemChecklistMenu(
+                    systems: vm.boatSystems,
+                    orderedSelection: draft.associatedOrder,
+                    emptyLabel: "No system",
+                    accessibilityIdentifier: "detail-system"
+                )
+                Text("Tick every system the job covered — the first one you ticked is the main one. One line stays ONE line: its cost is never split between systems.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
 
                 DatePicker("Date done", selection: draft.performedOn, displayedComponents: .date)
                     .accessibilityIdentifier("detail-date")

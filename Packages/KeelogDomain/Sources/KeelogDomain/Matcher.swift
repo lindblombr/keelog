@@ -112,10 +112,15 @@ public enum Matcher: Sendable {
     /// - normalized part-number equality → 1.0 (method `partNumber`)
     /// - same task_code + same system → `0.6 + 0.3 × Jaccard(description)`
     ///   (method `taxonomy`)
+    ///
+    /// SchemaV8 "same system" means the schedule item's system is ANY of
+    /// the work row's associated systems (primary or join-table extra) —
+    /// one clubbed Port+Starboard oil change relates to both engines'
+    /// schedules, so both get credit, not just the primary's.
     public static func score(work: WorkItem, maintenance item: MaintenanceItem) -> WorkMatch? {
         guard work.vesselId == item.vesselId else { return nil }
         let partExact = exactPartMatch(work: work, item: item)
-        let sameSystem = work.systemId != nil && work.systemId == item.systemId
+        let sameSystem = sharesSystem(work: work, item: item)
         let sameTask = work.taskCode != nil && work.taskCode == item.taskCode
 
         if partExact {
@@ -142,13 +147,22 @@ public enum Matcher: Sendable {
         return itemParts.contains { normalizePartNumber($0) == workPart }
     }
 
+    /// SchemaV8 system test: the schedule item's system is one of the
+    /// work row's associated systems (primary or extra). With a
+    /// single-system row this is exactly the old `work.systemId ==
+    /// item.systemId` — behaviour only widens for multi-system rows.
+    public static func sharesSystem(work: WorkItem, item: MaintenanceItem) -> Bool {
+        guard let itemSystem = item.systemId else { return false }
+        return work.associatedSystemIds.contains(itemSystem)
+    }
+
     /// All three §9 auto-confirm conditions: exact part-number **and**
     /// same system **and** same task_code. 2-of-3 stays a suggestion —
     /// there is no path from `score()` alone to a confirmed row.
     public static func autoConfirmable(work: WorkItem, item: MaintenanceItem) -> Bool {
         work.vesselId == item.vesselId
             && exactPartMatch(work: work, item: item)
-            && work.systemId != nil && work.systemId == item.systemId
+            && sharesSystem(work: work, item: item)
             && work.taskCode != nil && work.taskCode == item.taskCode
     }
 

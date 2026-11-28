@@ -144,16 +144,21 @@ public struct SystemRepo: Sendable {
 
     /// §18 (docs/02): a node may not vanish quietly — the boat editor must
     /// know whether history still points at it before offering a delete.
+    /// SchemaV8: work-item references count the PRIMARY system **or** a
+    /// `work_item_systems` tag, once per work row (no double counting).
     public func referencingCount(id: UUID) async throws -> Int {
         let idText = id.uuidString
         let rows = try await db.rows(
             """
-            SELECT (SELECT COUNT(*) FROM work_items        WHERE system_id = ?)
+            SELECT (SELECT COUNT(*) FROM work_items
+                    WHERE system_id = ?
+                       OR id IN (SELECT work_item_id FROM work_item_systems
+                                 WHERE system_id = ?))
                  + (SELECT COUNT(*) FROM hour_entries      WHERE system_id = ?)
                  + (SELECT COUNT(*) FROM maintenance_items WHERE system_id = ?)
                  + (SELECT COUNT(*) FROM parts_index       WHERE system_id = ?) AS n;
             """,
-            params: [idText, idText, idText, idText]
+            params: [idText, idText, idText, idText, idText]
         )
         return try rows.first.map { try $0.requireInt("n", rowID: "systems.refCount") } ?? 0
     }

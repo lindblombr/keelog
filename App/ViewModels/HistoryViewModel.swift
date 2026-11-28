@@ -142,21 +142,25 @@ final class HistoryViewModel {
                 id: "*", title: "", rows: sorted(rows, by: sortColumn, ascending: sortAscending)
             )]
         case .bySystem:
+            // SchemaV8: a clubbed Port+Starboard row appears under BOTH
+            // groups (per-system views show the full item once each —
+            // nothing is split, and the header spend is the repo's
+            // whole-row totalCost, which never counts a row twice).
             var groups: [HistoryGroup] = []
             var used = Set<UUID>()
-            for system in boatSystems where rows.contains(where: { $0.item.systemId == system.id }) {
+            for system in boatSystems
+                where rows.contains(where: { $0.item.associatedSystemIds.contains(system.id) }) {
                 groups.append(HistoryGroup(
                     id: system.id.uuidString, title: system.name,
                     rows: sorted(
-                        rows.filter { $0.item.systemId == system.id },
+                        rows.filter { $0.item.associatedSystemIds.contains(system.id) },
                         by: sortColumn, ascending: sortAscending
                     )
                 ))
                 used.insert(system.id)
             }
             let strays = rows.filter { row in
-                guard let id = row.item.systemId else { return true }
-                return !used.contains(id)
+                !row.item.associatedSystemIds.contains(where: used.contains)
             }
             if !strays.isEmpty {
                 groups.append(HistoryGroup(
@@ -210,9 +214,10 @@ final class HistoryViewModel {
     private func applyFilters(to rows: [HistoryRow]) -> [HistoryRow] {
         var result = rows
         if !systemFilter.isEmpty {
+            // SchemaV8: the ticked systems match ANY association — a
+            // Port+Starboard row is found by either engine.
             result = result.filter { row in
-                guard let id = row.item.systemId else { return false }
-                return systemFilter.contains(id)
+                row.item.associatedSystemIds.contains(where: systemFilter.contains)
             }
         }
         if let lower = dateLowerBound() {
@@ -374,9 +379,12 @@ final class HistoryViewModel {
                 } else {
                     resolvedHours = nil
                 }
+                // SchemaV8: the System column shows every associated
+                // name, main first — "Port, Starboard".
+                let names = item.associatedSystemIds.compactMap { systemNames[$0] }
                 return HistoryRow(
                     item: item,
-                    systemName: item.systemId.flatMap { systemNames[$0] },
+                    systemName: names.isEmpty ? nil : names.joined(separator: ", "),
                     taskLabel: item.taskCode.flatMap { codeIndex[$0]?.label },
                     taskGroup: item.taskCode.flatMap { codeIndex[$0]?.group },
                     documentName: item.documentId.flatMap { docNames[$0] },
@@ -413,6 +421,7 @@ final class HistoryViewModel {
         let item = WorkItem(
             vesselId: vesselID,
             systemId: systemID,
+            additionalSystemIds: draft.additionalSystemIDs,
             performedOn: day,
             description: draft.trimmedDescription,
             partNumber: HistoryInputs.optionalText(draft.partNumber),
@@ -454,6 +463,7 @@ final class HistoryViewModel {
         let qty = HistoryInputs.number(edit.qtyText)
         let unit = HistoryInputs.money(edit.unitCostText)
         updated.systemId = edit.systemID
+        updated.additionalSystemIds = edit.additionalSystemIDs
         updated.performedOn = Self.utcDay(of: edit.performedOn)
         updated.description = edit.trimmedDescription
         updated.partNumber = HistoryInputs.optionalText(edit.partNumber)
