@@ -36,6 +36,9 @@ targets:
     platform: macOS
     sources:
       - App
+      # AppIcon.icns ships as CFBundleIconFile (Icon.svg is its design source).
+      - path: Resources
+        buildPhase: resources
     dependencies:
       - package: KeelogDomain
       - package: KeelogPersistence
