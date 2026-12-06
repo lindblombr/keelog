@@ -1,0 +1,351 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Keelog — turn paper chaos into a maintenance program</title>
+<meta name="description" content="Keelog is a macOS-native SwiftUI vessel maintenance tracker. Drop in vendor invoices and it logs the work done; learn your manuals; see what's upcoming, due now, or overdue — with the AI as invisible plumbing and every suggestion reviewable.">
+<link rel="icon" type="image/svg+xml" href="assets/keelog-icon.svg">
+<link rel="apple-touch-icon" href="assets/keelog-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  /* ============================================================
+     Keelog — product site (Mac app iteration)
+     Palette derived from the app icon: navy squircle ground,
+     brass/sail-gold accent, hull white, wrench steel-blue.
+     Same design language as the Macaddy / TME siblings.
+     ============================================================ */
+  :root{
+    --bg-0:#0A1622;          /* icon bottom navy */
+    --bg-1:#12293D;          /* navy panel */
+    --bg-2:#1A3A57;          /* icon top navy */
+    --bg-3:#16324A;          /* raised card */
+    --ink:#EDF3F8;
+    --ink-dim:#A8BCCB;
+    --ink-faint:#6F8698;
+    --brass:#E8B75F;         /* sail gold / icon brass — brand accent */
+    --brass-hi:#F4CE85;
+    --hull:#DCE8F2;          /* hull white-blue */
+    --steel:#8FA9BE;         /* wrench steel-blue */
+    --sailblue:#A9C9E2;
+    --ok:#4CC98A;
+    --warn:#E8B75F;
+    --fail:#E5655A;
+    --line:rgba(232,183,95,.16);
+    --line-soft:rgba(168,188,203,.12);
+    --card:rgba(22,50,74,.66);
+    --radius:16px;
+    --font-display:"Space Grotesk",system-ui,-apple-system,sans-serif;
+    --font-body:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+    --font-mono:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,monospace;
+  }
+  *{margin:0;padding:0;box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  @media (prefers-reduced-motion:reduce){
+    html{scroll-behavior:auto}
+    *,*::before,*::after{animation-duration:.001s!important;animation-iteration-count:1!important;transition-duration:.001s!important}
+  }
+  body{font-family:var(--font-body);background:var(--bg-0);color:var(--ink);line-height:1.6;-webkit-font-smoothing:antialiased;overflow-x:hidden}
+  ::selection{background:var(--brass);color:#221604}
+  a{color:inherit;text-decoration:none}
+  img{display:block;max-width:100%}
+  .wrap{max-width:1120px;margin:0 auto;padding:0 24px}
+  .mono{font-family:var(--font-mono)}
+
+  header{position:sticky;top:0;z-index:50;background:rgba(10,22,34,.84);backdrop-filter:blur(12px);border-bottom:1px solid var(--line-soft)}
+  nav{display:flex;align-items:center;gap:28px;height:64px}
+  .brand{display:flex;align-items:center;gap:11px;font-family:var(--font-display);font-weight:700;font-size:1.15rem;letter-spacing:.01em}
+  .brand img{width:34px;height:34px;border-radius:8px}
+  .nav-links{display:flex;gap:24px;margin-left:auto;font-size:.92rem;color:var(--ink-dim)}
+  .nav-links a{transition:color .15s}
+  .nav-links a:hover{color:var(--brass)}
+  .btn{display:inline-flex;align-items:center;gap:9px;font-family:var(--font-display);font-weight:600;font-size:.95rem;padding:11px 20px;border-radius:11px;border:1px solid transparent;cursor:pointer;transition:transform .15s,box-shadow .15s,background .15s,border-color .15s;white-space:nowrap}
+  .btn-primary{background:var(--brass);color:#221604;box-shadow:0 6px 20px rgba(232,183,95,.25)}
+  .btn-primary:hover{background:var(--brass-hi);transform:translateY(-1px);box-shadow:0 10px 26px rgba(232,183,95,.32)}
+  .btn-ghost{border-color:var(--line);color:var(--ink)}
+  .btn-ghost:hover{border-color:var(--brass);color:var(--brass)}
+  .btn-sm{padding:8px 15px;font-size:.88rem}
+
+  .hero{position:relative;background:radial-gradient(1100px 520px at 80% -10%,rgba(26,58,87,.75),transparent 60%),radial-gradient(900px 480px at 6% 10%,rgba(232,183,95,.07),transparent 55%),linear-gradient(180deg,var(--bg-2) 0%,var(--bg-0) 82%);border-bottom:1px solid var(--line-soft);overflow:hidden}
+  /* waterline motif */
+  .hero::after{content:"";position:absolute;left:0;right:0;bottom:0;height:3px;background:repeating-linear-gradient(90deg,var(--brass) 0 30px,transparent 30px 58px);opacity:.28}
+  .hero-grid{display:grid;grid-template-columns:1.05fr .95fr;gap:56px;align-items:center;padding:88px 0 96px}
+  .eyebrow{display:inline-flex;align-items:center;gap:8px;font-family:var(--font-mono);font-size:.78rem;letter-spacing:.14em;text-transform:uppercase;color:var(--brass);border:1px solid var(--line);border-radius:999px;padding:6px 14px;margin-bottom:22px}
+  .eyebrow .dot{width:7px;height:7px;border-radius:50%;background:var(--ok);box-shadow:0 0 10px var(--ok)}
+  h1{font-family:var(--font-display);font-weight:700;font-size:clamp(2.3rem,4.6vw,3.4rem);line-height:1.08;letter-spacing:-.015em;text-wrap:balance;margin-bottom:20px}
+  .lede{font-size:1.13rem;color:var(--ink-dim);max-width:34rem;margin-bottom:30px}
+  .cta-row{display:flex;gap:14px;flex-wrap:wrap}
+  .hero-mark{display:flex;justify-content:center}
+  .hero-mark img{width:min(300px,70%);filter:drop-shadow(0 24px 50px rgba(0,0,0,.45))}
+
+  section{padding:84px 0}
+  .sec-head{max-width:42rem;margin-bottom:44px}
+  .kicker{font-family:var(--font-mono);font-size:.78rem;letter-spacing:.16em;text-transform:uppercase;color:var(--brass);margin-bottom:12px}
+  h2{font-family:var(--font-display);font-weight:700;font-size:clamp(1.7rem,3.2vw,2.4rem);line-height:1.12;letter-spacing:-.01em;text-wrap:balance;margin-bottom:14px}
+  .sec-head p{color:var(--ink-dim);font-size:1.05rem}
+
+  .grid-3{display:grid;grid-template-columns:repeat(3,1fr);gap:20px}
+  .grid-2{display:grid;grid-template-columns:repeat(2,1fr);gap:20px}
+  .card{background:var(--card);border:1px solid var(--line-soft);border-radius:var(--radius);padding:26px}
+  .card h3{font-family:var(--font-display);font-size:1.12rem;font-weight:600;margin-bottom:10px}
+  .card p{color:var(--ink-dim);font-size:.95rem}
+  .card .ico{width:40px;height:40px;border-radius:11px;display:flex;align-items:center;justify-content:center;background:rgba(232,183,95,.10);border:1px solid var(--line);margin-bottom:16px;font-size:1.2rem}
+
+  .flow{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}
+  .step{background:var(--card);border:1px solid var(--line-soft);border-radius:14px;padding:20px 16px}
+  .step .n{font-family:var(--font-mono);font-size:.72rem;color:var(--brass);letter-spacing:.1em;margin-bottom:10px}
+  .step h4{font-family:var(--font-display);font-size:1rem;font-weight:600;margin-bottom:8px}
+  .step p{font-size:.85rem;color:var(--ink-dim)}
+
+  .status-row{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+  .status{background:var(--card);border:1px solid var(--line-soft);border-radius:14px;padding:22px;text-align:center}
+  .status .pill{display:inline-block;font-family:var(--font-mono);font-size:.78rem;font-weight:600;letter-spacing:.08em;padding:5px 14px;border-radius:999px;margin-bottom:12px}
+  .status.upcoming .pill{color:var(--sailblue);border:1px solid rgba(169,201,226,.4)}
+  .status.due .pill{color:var(--warn);border:1px solid rgba(232,183,95,.45)}
+  .status.over .pill{color:var(--fail);border:1px solid rgba(229,101,90,.45)}
+  .status p{font-size:.88rem;color:var(--ink-dim)}
+
+  pre.code{background:#060F18;border:1px solid var(--line-soft);border-radius:14px;padding:22px;overflow-x:auto;font-family:var(--font-mono);font-size:.84rem;line-height:1.7;color:var(--ink-dim)}
+  pre.code .c{color:var(--ink-faint)}
+  pre.code .k{color:var(--brass)}
+  pre.code .s{color:var(--ok)}
+  pre.code .g{color:var(--warn)}
+
+  .quote{border-left:3px solid var(--brass);padding:6px 0 6px 22px;color:var(--ink-dim);font-size:1.05rem;max-width:46rem}
+  .quote strong{color:var(--ink)}
+
+  .honest{background:var(--bg-1);border:1px solid var(--line-soft);border-radius:var(--radius);padding:26px}
+  .honest li{color:var(--ink-dim);font-size:.93rem;margin:0 0 10px 18px}
+  .honest li:last-child{margin-bottom:0}
+  .honest strong{font-family:var(--font-display)}
+
+  footer{border-top:1px solid var(--line-soft);padding:44px 0;color:var(--ink-faint);font-size:.9rem}
+  .foot{display:flex;align-items:center;gap:18px;flex-wrap:wrap}
+  .foot a{color:var(--ink-dim)} .foot a:hover{color:var(--brass)}
+  .foot .sp{margin-left:auto}
+
+  @media (max-width:900px){
+    .hero-grid{grid-template-columns:1fr;padding:64px 0 72px}
+    .grid-3,.flow,.status-row{grid-template-columns:1fr}
+    .grid-2{grid-template-columns:1fr}
+    .nav-links{display:none}
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="wrap">
+    <nav>
+      <a class="brand" href="#top">
+        <img src="assets/keelog-icon.png" alt="Keelog logo — a sailboat resting on a steel wrench">
+        Keelog
+      </a>
+      <div class="nav-links">
+        <a href="#why">Why</a>
+        <a href="#how">How it works</a>
+        <a href="#trust">Trust &amp; privacy</a>
+        <a href="#stack">Under the hood</a>
+      </div>
+      <a class="btn btn-ghost btn-sm" href="../">← lab4t projects</a>
+    </nav>
+  </div>
+</header>
+
+<main id="top">
+
+  <!-- ============ HERO ============ -->
+  <div class="hero">
+    <div class="wrap">
+      <div class="hero-grid">
+        <div>
+          <span class="eyebrow"><span class="dot"></span> macOS-native · SwiftUI · your data stays yours</span>
+          <h1>Turn paper chaos into a maintenance program.</h1>
+          <p class="lede">
+            Keelog is a Mac-native vessel maintenance tracker. Drop in vendor invoices and it
+            reads them and logs the work done. Import your manuals and it learns your vessel's
+            schedule. Then a single view tells you what's <strong>upcoming</strong>, what's
+            <strong>due now</strong>, and what's <strong>overdue</strong> — computed
+            deterministically from logged work and hour readings, with visible evidence for
+            every claim.
+          </p>
+          <div class="cta-row">
+            <a class="btn btn-primary" href="#how">See how it works</a>
+            <a class="btn btn-ghost" href="#trust">Trust &amp; privacy</a>
+          </div>
+        </div>
+        <div class="hero-mark">
+          <img src="assets/keelog-icon.png" alt="Keelog app icon: a sailboat seated on a steel double open-end wrench over a navy squircle">
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ WHY ============ -->
+  <section id="why">
+    <div class="wrap">
+      <div class="sec-head">
+        <div class="kicker">Why Keelog</div>
+        <h2>Boat owners don't have a maintenance problem. They have a memory problem.</h2>
+        <p>Invoices arrive as PDFs and phone photos. The schedule lives in a binder, a forum
+        thread, or someone's head. Hour meters get written down… somewhere. Keelog closes the
+        loop between the paper trail and an actual maintenance program — on your own Mac.</p>
+      </div>
+      <div class="grid-3">
+        <div class="card">
+          <div class="ico">📄</div>
+          <h3>Drop in invoices, get logged work</h3>
+          <p>Drag a vendor invoice (PDF, JPEG, PNG, TIFF, HEIC) onto the window. Keelog extracts
+          the header, the maintenance lines, and any hour readings — and proposes them for your
+          review. Target: invoice to logged work in under three minutes, including review.</p>
+        </div>
+        <div class="card">
+          <div class="ico">📚</div>
+          <h3>It learns your manuals</h3>
+          <p>Associate owner's, engine, and generator manuals with a vessel. A background
+          "Learning Vessel Features" job extracts parts and maintenance schedules from them —
+          falling back to a web lookup only when the manual is silent, and only if you allow it.</p>
+        </div>
+        <div class="card">
+          <div class="ico">⏱️</div>
+          <h3>Hours make the math honest</h3>
+          <p>Engine runtime hours are tracked by date and referenced by every logged work item —
+          "the port engine had 412 h when the manifold was replaced." Interval math stays truthful.</p>
+        </div>
+        <div class="card">
+          <div class="ico">🚤</div>
+          <h3>Multiple vessels</h3>
+          <p>Every record is scoped to a vessel from day one: each boat keeps its own history,
+          engines and systems, hour meters, documents, and schedule.</p>
+        </div>
+        <div class="card">
+          <div class="ico">🔍</div>
+          <h3>Evidence, not vibes</h3>
+          <p>"Overdue: port engine oil &amp; filter — 118 h since last service (due at 100 h),
+          last done 2026-03-14, invoice 9256." Tap any status and see exactly where it came from.</p>
+        </div>
+        <div class="card">
+          <div class="ico">📦</div>
+          <h3>No lock-in, ever</h3>
+          <p>Complete JSON import/export in a documented, versioned format. Your maintenance
+          history is portable — out whenever you want, in from anywhere.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ HOW ============ -->
+  <section id="how" style="background:var(--bg-1);border-top:1px solid var(--line-soft);border-bottom:1px solid var(--line-soft)">
+    <div class="wrap">
+      <div class="sec-head">
+        <div class="kicker">How it works</div>
+        <h2>Drop it in. Review it. Trust it.</h2>
+        <p>Nothing enters your history without a human tap. Every AI-produced fact arrives in a
+        review queue with its source attached, color-coded by confidence — you accept, edit, or
+        discard.</p>
+      </div>
+      <div class="flow">
+        <div class="step"><div class="n">01</div><h4>Drop</h4><p>Drag an invoice onto the window. Hash-checked for duplicates, assigned to a boat, extracted.</p></div>
+        <div class="step"><div class="n">02</div><h4>Review</h4><p>A review sheet opens: confident lines in green with quotes, needs-check lines in yellow with a reason, bookkeeping lines set aside.</p></div>
+        <div class="step"><div class="n">03</div><h4>Accept</h4><p>Fix a system tag or two, tap Accept. History updates, hours log, dedupe key registers.</p></div>
+        <div class="step"><div class="n">04</div><h4>Recompute</h4><p>The status view recalculates: upcoming, due now, overdue — with evidence one tap away.</p></div>
+      </div>
+      <div style="margin-top:34px" class="status-row">
+        <div class="status upcoming"><span class="pill">UPCOMING</span><p>Within the interval's warning window — plan it.</p></div>
+        <div class="status due"><span class="pill">DUE NOW</span><p>Interval reached or hour threshold hit — schedule it.</p></div>
+        <div class="status over"><span class="pill">OVERDUE</span><p>Past due, with hours-since and last-evidence shown — act on it.</p></div>
+      </div>
+      <div style="margin-top:34px" class="quote">
+        <strong>The AI is invisible plumbing.</strong> The interface never says "LLM", "model",
+        "prompt", or "token". Every suggestion carries a plain-language source — "From page 4 of
+        Coastal Wave invoice 9282", "From your Volvo Penta manual, page 42", "Found online:
+        volropenta.com…" — and waits for your tap.
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ TRUST ============ -->
+  <section id="trust">
+    <div class="wrap">
+      <div class="sec-head">
+        <div class="kicker">Trust &amp; privacy</div>
+        <h2>Built for people who should not have to think about AI.</h2>
+        <p>The design brief was blunt: the end user has zero AI knowledge. Plain-language UI,
+        one-click setup, and every AI suggestion shows where it came from.</p>
+      </div>
+      <div class="grid-2">
+        <div class="card">
+          <h3>Keys live in the Keychain. Only.</h3>
+          <p>Provider API keys are stored in the macOS Keychain and never exported. Setup is a
+          dropdown, a paste, and a Test button — with an "Advanced connection" path for
+          self-hosted OpenAI-compatible servers.</p>
+        </div>
+        <div class="card">
+          <h3>Your data stays on your Mac.</h3>
+          <p>Everything lives in an embedded SQLite database under the App Sandbox. No account,
+          no cloud, no telemetry. Vessel data imports and exports as versioned JSON whenever you
+          want it to.</p>
+        </div>
+        <div class="card">
+          <h3>First run works without AI.</h3>
+          <p>Welcome → "Tell us about your boat" → "Got invoices? Drop them here." If you're not
+          connected yet, Keelog offers a two-minute walkthrough — or you can simply type the
+          details yourself. Skippable forever.</p>
+        </div>
+        <div class="card">
+          <h3>Deterministic where it counts.</h3>
+          <p>Maintenance status is computed by a deterministic core from logged work and hour
+          readings — not by a model's opinion. The AI extracts; the schedule engine decides.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ STACK ============ -->
+  <section id="stack" style="background:var(--bg-1);border-top:1px solid var(--line-soft)">
+    <div class="wrap">
+      <div class="sec-head">
+        <div class="kicker">Under the hood</div>
+        <h2>Zero third-party dependencies. Enforced.</h2>
+        <p>Apple frameworks only — SwiftUI, PDFKit, Vision, Security, SQLite3 — with a
+        dependency audit wired into the test suite so the promise can't drift.</p>
+      </div>
+      <pre class="code"><span class="c"># build from source (Xcode toolchain + XcodeGen)</span>
+<span class="k">make generate</span>   <span class="c">→ Keelog.xcodeproj</span>
+<span class="k">make build</span>      <span class="c">→ app + eval CLI</span>
+<span class="k">make test</span>       <span class="c">→ unit + UI suites</span>
+
+<span class="c"># providers: Anthropic &amp; OpenAI presets, or any OpenAI-compatible endpoint</span>
+<span class="c"># storage:   embedded SQLite (libsqlite3), App Sandbox, Keychain-only keys</span>
+<span class="c"># portability: full JSON import/export (v1 spec)</span>
+<span class="s">✓ invoice → logged work, review-gated</span>
+<span class="s">✓ manual learning: parts index + schedule extraction</span>
+<span class="s">✓ upcoming / due now / overdue, deterministic + evidenced</span>
+<span class="g">…and the Python prototype that proved the idea lives on as the email-harvesting sidekick.</span></pre>
+      <div style="margin-top:26px" class="honest">
+        <strong>Deliberately not (yet):</strong>
+        <ul style="margin-top:10px">
+          <li>iOS/iPadOS — the architecture stays SwiftUI-portable, but macOS ships first.</li>
+          <li>Automatic email fetching — the prototype proved that's a separate product; documents arrive by hand.</li>
+          <li>Multi-device sync, accounting features, parts ordering — scope stays honest.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<footer>
+  <div class="wrap foot">
+    <span>Keelog — a sailboat on a wrench, for the paper chaos below the waterline.</span>
+    <span class="sp"></span>
+    <a href="../">lab4t projects</a>
+    <a href="../macaddy/">Macaddy</a>
+    <a href="../tme/">Teach Me Everything</a>
+  </div>
+</footer>
+
+</body>
+</html>

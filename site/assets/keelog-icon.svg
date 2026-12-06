@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1a3a57"/>
+      <stop offset="1" stop-color="#0a1725"/>
+    </linearGradient>
+    <linearGradient id="brass" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#f4c76f"/>
+      <stop offset="1" stop-color="#c9922f"/>
+    </linearGradient>
+    <linearGradient id="hull" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#bcd0e0"/>
+    </linearGradient>
+    <linearGradient id="steel" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#c6d6e4"/>
+      <stop offset="1" stop-color="#54708a"/>
+    </linearGradient>
+    <mask id="wrench">
+      <g fill="#fff">
+        <rect x="252" y="698" width="520" height="82" rx="41"/>
+        <circle cx="252" cy="739" r="104"/>
+        <circle cx="772" cy="739" r="96"/>
+      </g>
+      <g fill="#000">
+        <rect x="96" y="709" width="104" height="60"/>
+        <circle cx="200" cy="739" r="30"/>
+        <rect x="824" y="709" width="100" height="60"/>
+        <circle cx="824" cy="739" r="30"/>
+      </g>
+    </mask>
+  </defs>
+
+  <!-- icon plate -->
+  <rect x="96" y="96" width="832" height="832" rx="188" fill="url(#bg)"/>
+  <rect x="96" y="96" width="832" height="832" rx="188" fill="none" stroke="#2a4c6e" stroke-width="3"/>
+
+  <!-- steel double open-end wrench, axis horizontal, jaws opening outward -->
+  <rect x="90" y="600" width="844" height="280" fill="url(#steel)" mask="url(#wrench)"/>
+
+  <g transform="translate(0,-26) translate(512,730) scale(.8) translate(-512,-730)">
+  <!-- mast -->
+  <rect x="504" y="238" width="20" height="380" rx="10" fill="#f4f8fb"/>
+  <!-- main sail -->
+  <path d="M528 250 Q644 420 682 600 L528 600 Z" fill="url(#brass)"/>
+  <!-- jib -->
+  <path d="M500 306 Q410 452 372 600 L500 600 Z" fill="#a3c5e2"/>
+
+  <!-- hull seated on the shaft, clear of both heads -->
+  <path d="M336 600 L688 600 Q699 600 696 610 L656 714 Q652 722 642 722 L382 722 Q372 722 368 714 L328 610 Q325 600 336 600 Z"
+        fill="url(#hull)" stroke="#1c3550" stroke-width="7"/>
+  <!-- deck band -->
+  <path d="M336 600 L688 600 Q699 600 696 610 L691 624 L333 624 L328 610 Q325 600 336 600 Z" fill="#12293f"/>
+  </g>
+</svg>
