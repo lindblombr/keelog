@@ -149,6 +149,7 @@
         <a href="#trust">Trust &amp; privacy</a>
         <a href="#stack">Under the hood</a>
       </div>
+      <a href="https://github.com/lindblombr/keelog" style="color:var(--ink-dim);text-decoration:none;font-size:.92rem">Source</a>
       <a href="releases/" style="color:var(--ink-dim);text-decoration:none;font-size:.92rem">Releases</a>
       <a class="btn btn-ghost btn-sm" href="../">← lab4t projects</a>
     </nav>
@@ -336,13 +337,45 @@
     </div>
   </section>
 
+  <section id="build">
+    <div class="wrap">
+      <div class="section-head reveal">
+        <div class="kicker">Build from source</div>
+        <h2>No binaries — build it yourself.</h2>
+        <p class="section-sub">Keelog is distributed as source only. Zero third-party dependencies, CI-enforced.</p>
+      </div>
+      <div class="spec-grid reveal" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px">
+        <div class="spec" style="background:var(--card);border:1px solid var(--line-soft);border-radius:12px;padding:18px 20px">
+          <div style="font-family:'JetBrains Mono',monospace;font-size:.7rem;letter-spacing:.1em;text-transform:uppercase;color:var(--ink-faint);margin-bottom:7px">Prerequisites</div>
+          <div style="font-weight:600">macOS 15+ · Xcode · XcodeGen</div>
+          <div style="font-size:.85rem;color:var(--ink-dim);margin-top:3px">brew install xcodegen</div>
+        </div>
+        <div class="spec" style="background:var(--card);border:1px solid var(--line-soft);border-radius:12px;padding:18px 20px">
+          <div style="font-family:'JetBrains Mono',monospace;font-size:.7rem;letter-spacing:.1em;text-transform:uppercase;color:var(--ink-faint);margin-bottom:7px">Build</div>
+          <div style="font-family:'JetBrains Mono',monospace;font-size:.82rem;line-height:1.7">
+            git clone git@github.com:lindblombr/keelog.git<br>
+            cd keelog<br>
+            make generate&nbsp;&nbsp;# xcodegen → Keelog.xcodeproj<br>
+            make build&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;# Debug app + KeelogEval CLI<br>
+            make test&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;# hosted + UI tests
+          </div>
+        </div>
+        <div class="spec" style="background:var(--card);border:1px solid var(--line-soft);border-radius:12px;padding:18px 20px">
+          <div style="font-family:'JetBrains Mono',monospace;font-size:.7rem;letter-spacing:.1em;text-transform:uppercase;color:var(--ink-faint);margin-bottom:7px">Source</div>
+          <div style="font-weight:600"><a href="https://github.com/lindblombr/keelog" style="color:var(--brass)">github.com/lindblombr/keelog</a></div>
+          <div style="font-size:.85rem;color:var(--ink-dim);margin-top:3px">Design docs, work items, and the eval harness live in docs/.</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
 </main>
 
 <footer>
   <div class="wrap foot">
     <span>Keelog — a sailboat on a wrench, for the paper chaos below the waterline.</span>
     <span class="sp"></span>
-    <a href="../">lab4t projects</a>
+    <a href="../">lab4t projects</a> · <a href="https://github.com/lindblombr/keelog">source on GitHub</a>
     <a href="../macaddy/">Macaddy</a>
     <a href="../tme/">Teach Me Everything</a>
   </div>
