@@ -12,3 +12,6 @@ build/
 .build/
 Package.resolved
 dist/
+
+# Build cache (make build uses derivedDataPath .derived) — never commit
+.derived/
