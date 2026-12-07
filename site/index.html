@@ -148,9 +148,9 @@
         <a href="#how">How it works</a>
         <a href="#trust">Trust &amp; privacy</a>
         <a href="#stack">Under the hood</a>
+        <a href="#install">Install</a>
       </div>
       <a href="https://github.com/lindblombr/keelog" style="color:var(--ink-dim);text-decoration:none;font-size:.92rem">Source</a>
-      <a href="releases/" style="color:var(--ink-dim);text-decoration:none;font-size:.92rem">Releases</a>
       <a class="btn btn-ghost btn-sm" href="../">← lab4t projects</a>
     </nav>
   </div>
@@ -337,42 +337,33 @@
     </div>
   </section>
 
-  <section id="build">
+  <section id="install" style="background:var(--bg-1);border-top:1px solid var(--line-soft)">
     <div class="wrap">
       <div class="section-head reveal">
-        <div class="kicker">Install &amp; build</div>
-        <h2>No binaries — Homebrew builds it from source for you.</h2>
-        <p class="section-sub">Keelog is distributed as source only. The Homebrew formula handles dependencies, build, and install; or build by hand. Zero third-party dependencies, CI-enforced.</p>
+        <div class="kicker">Install</div>
+        <h2>One command. Built from source, every time.</h2>
+        <p class="section-sub">Keelog distributes no binaries. The Homebrew formula handles dependencies, build, and install — and upgrades with <code style="font-size:.9em">brew upgrade</code>.</p>
       </div>
-      <div class="spec-grid reveal" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px">
-        <div class="spec" style="background:var(--card);border:1px solid var(--line-soft);border-radius:12px;padding:18px 20px">
-          <div style="font-family:'JetBrains Mono',monospace;font-size:.7rem;letter-spacing:.1em;text-transform:uppercase;color:var(--ink-faint);margin-bottom:7px">Homebrew (recommended)</div>
-          <div style="font-family:'JetBrains Mono',monospace;font-size:.82rem;line-height:1.7">
-            brew tap lindblombr/homebrew https://github.com/lindblombr/homebrew.git<br>
-            brew install --HEAD lindblombr/keelog
+
+      <div class="reveal" style="max-width:720px;margin:0 auto 34px">
+        <div style="font-family:'JetBrains Mono',monospace;font-size:.72rem;letter-spacing:.12em;text-transform:uppercase;color:var(--brass);margin-bottom:10px">Recommended — Homebrew</div>
+        <pre style="background:var(--bg-0);border:1px solid var(--line);border-radius:12px;padding:18px 20px;font-family:'JetBrains Mono',monospace;font-size:.88rem;line-height:1.9;overflow-x:auto;margin:0"><code>brew tap lindblombr/homebrew https://github.com/lindblombr/homebrew.git
+brew install --HEAD lindblombr/keelog</code></pre>
+        <p style="font-size:.88rem;color:var(--ink-dim);margin-top:10px">Requires macOS 15+ and the Xcode toolchain — Homebrew installs everything else (XcodeGen) automatically.</p>
+      </div>
+
+      <div class="reveal" style="max-width:720px;margin:0 auto">
+        <details style="border:1px solid var(--line-soft);border-radius:12px;background:var(--card)">
+          <summary style="cursor:pointer;padding:16px 20px;font-weight:600;font-size:.95rem;list-style:none">Or build by hand <span style="color:var(--ink-faint);font-weight:400;font-size:.85rem">— prerequisites: macOS 15+, Xcode, XcodeGen</span></summary>
+          <div style="padding:0 20px 20px">
+            <pre style="background:var(--bg-0);border:1px solid var(--line-soft);border-radius:10px;padding:16px 18px;font-family:'JetBrains Mono',monospace;font-size:.85rem;line-height:1.9;overflow-x:auto;margin:0 0 12px"><code>git clone git@github.com:lindblombr/keelog.git
+cd keelog
+make generate   <span style="color:var(--ink-faint)"># xcodegen → Keelog.xcodeproj</span>
+make build      <span style="color:var(--ink-faint)"># Debug app + KeelogEval CLI</span>
+make test       <span style="color:var(--ink-faint)"># hosted + UI tests</span></code></pre>
+            <p style="font-size:.88rem;color:var(--ink-dim)">Source: <a href="https://github.com/lindblombr/keelog" style="color:var(--brass)">github.com/lindblombr/keelog</a> — design docs, work items, and the eval harness live in <code style="font-size:.9em">docs/</code>.</p>
           </div>
-          <div style="font-size:.85rem;color:var(--ink-dim);margin-top:6px">The formula handles dependencies, build, and install — from source, always.</div>
-        </div>
-        <div class="spec" style="background:var(--card);border:1px solid var(--line-soft);border-radius:12px;padding:18px 20px">
-          <div style="font-family:'JetBrains Mono',monospace;font-size:.7rem;letter-spacing:.1em;text-transform:uppercase;color:var(--ink-faint);margin-bottom:7px">Prerequisites</div>
-          <div style="font-weight:600">macOS 15+ · Xcode · XcodeGen</div>
-          <div style="font-size:.85rem;color:var(--ink-dim);margin-top:3px">brew install xcodegen</div>
-        </div>
-        <div class="spec" style="background:var(--card);border:1px solid var(--line-soft);border-radius:12px;padding:18px 20px">
-          <div style="font-family:'JetBrains Mono',monospace;font-size:.7rem;letter-spacing:.1em;text-transform:uppercase;color:var(--ink-faint);margin-bottom:7px">Build</div>
-          <div style="font-family:'JetBrains Mono',monospace;font-size:.82rem;line-height:1.7">
-            git clone git@github.com:lindblombr/keelog.git<br>
-            cd keelog<br>
-            make generate&nbsp;&nbsp;# xcodegen → Keelog.xcodeproj<br>
-            make build&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;# Debug app + KeelogEval CLI<br>
-            make test&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;# hosted + UI tests
-          </div>
-        </div>
-        <div class="spec" style="background:var(--card);border:1px solid var(--line-soft);border-radius:12px;padding:18px 20px">
-          <div style="font-family:'JetBrains Mono',monospace;font-size:.7rem;letter-spacing:.1em;text-transform:uppercase;color:var(--ink-faint);margin-bottom:7px">Source</div>
-          <div style="font-weight:600"><a href="https://github.com/lindblombr/keelog" style="color:var(--brass)">github.com/lindblombr/keelog</a></div>
-          <div style="font-size:.85rem;color:var(--ink-dim);margin-top:3px">Design docs, work items, and the eval harness live in docs/.</div>
-        </div>
+        </details>
       </div>
     </div>
   </section>
@@ -383,7 +374,7 @@
   <div class="wrap foot">
     <span>Keelog — a sailboat on a wrench, for the paper chaos below the waterline.</span>
     <span class="sp"></span>
-    <a href="../">lab4t projects</a> · <a href="https://github.com/lindblombr/keelog">source on GitHub</a>
+    <a href="../">lab4t projects</a> · <a href="https://github.com/lindblombr/keelog">source on GitHub</a> · <a href="releases/">release notes</a>
     <a href="../macaddy/">Macaddy</a>
     <a href="../tme/">Teach Me Everything</a>
   </div>
