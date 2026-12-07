@@ -340,16 +340,11 @@
   <section id="build">
     <div class="wrap">
       <div class="section-head reveal">
-        <div class="kicker">Build from source</div>
-        <h2>No binaries — build it yourself.</h2>
-        <p class="section-sub">Keelog is distributed as source only. Zero third-party dependencies, CI-enforced.</p>
+        <div class="kicker">Install &amp; build</div>
+        <h2>No binaries — Homebrew builds it from source for you.</h2>
+        <p class="section-sub">Keelog is distributed as source only. The Homebrew formula handles dependencies, build, and install; or build by hand. Zero third-party dependencies, CI-enforced.</p>
       </div>
       <div class="spec-grid reveal" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px">
-        <div class="spec" style="background:var(--card);border:1px solid var(--line-soft);border-radius:12px;padding:18px 20px">
-          <div style="font-family:'JetBrains Mono',monospace;font-size:.7rem;letter-spacing:.1em;text-transform:uppercase;color:var(--ink-faint);margin-bottom:7px">Prerequisites</div>
-          <div style="font-weight:600">macOS 15+ · Xcode · XcodeGen</div>
-          <div style="font-size:.85rem;color:var(--ink-dim);margin-top:3px">brew install xcodegen</div>
-        </div>
         <div class="spec" style="background:var(--card);border:1px solid var(--line-soft);border-radius:12px;padding:18px 20px">
           <div style="font-family:'JetBrains Mono',monospace;font-size:.7rem;letter-spacing:.1em;text-transform:uppercase;color:var(--ink-faint);margin-bottom:7px">Homebrew (recommended)</div>
           <div style="font-family:'JetBrains Mono',monospace;font-size:.82rem;line-height:1.7">
@@ -357,6 +352,11 @@
             brew install --HEAD lindblombr/keelog
           </div>
           <div style="font-size:.85rem;color:var(--ink-dim);margin-top:6px">The formula handles dependencies, build, and install — from source, always.</div>
+        </div>
+        <div class="spec" style="background:var(--card);border:1px solid var(--line-soft);border-radius:12px;padding:18px 20px">
+          <div style="font-family:'JetBrains Mono',monospace;font-size:.7rem;letter-spacing:.1em;text-transform:uppercase;color:var(--ink-faint);margin-bottom:7px">Prerequisites</div>
+          <div style="font-weight:600">macOS 15+ · Xcode · XcodeGen</div>
+          <div style="font-size:.85rem;color:var(--ink-dim);margin-top:3px">brew install xcodegen</div>
         </div>
         <div class="spec" style="background:var(--card);border:1px solid var(--line-soft);border-radius:12px;padding:18px 20px">
           <div style="font-family:'JetBrains Mono',monospace;font-size:.7rem;letter-spacing:.1em;text-transform:uppercase;color:var(--ink-faint);margin-bottom:7px">Build</div>
