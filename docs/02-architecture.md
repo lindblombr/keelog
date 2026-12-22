@@ -94,7 +94,10 @@ keelog-swift/
 │   │   ├── DocReading.swift         # PDFKit text-layer / rasterize / Vision OCR
 │   │   ├── InvoiceExtraction.swift  # prompts + §6 sequence
 │   │   ├── ManualLearning.swift     # chunked chapter extraction §7
-│   │   ├── ScheduleLookup.swift     # opt-in web-search pass
+│   │   ├── ScheduleLookup.swift     # opt-in web-search pass + deterministic suggestion checks
+│   │   ├── PartResearch.swift       # offers + enrichment with extracted-content validation
+│   │   ├── WebLookup.swift          # native search/fetch + nonce-delimited untrusted content
+│   │   ├── WebSecurity.swift        # SSRF/URL/content safety predicates (FR-12)
 │   │   ├── Matching.swift           # runs Matcher + optional model-assist pass
 │   │   └── JobQueue.swift           # persistent actor, resume-on-launch
 │   └── KeelogKeychain/              # Security wrapper, protocol-backed for mocks

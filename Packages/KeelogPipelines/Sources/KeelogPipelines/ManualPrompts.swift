@@ -16,7 +16,7 @@ public enum ManualPrompts {
     /// enclosing section (schema v7's `parts_group`).
     public static let promptVersion = "manual-learn.v3"
     /// v2: optional variant-scoping line for manuals scoped to one product.
-    public static let lookupPromptVersion = "schedule-lookup.v2"
+    public static let lookupPromptVersion = "schedule-lookup.v3"
     /// Variant-scope preliminary check (the Learn sheet's coverage probe).
     /// Its own version line — a learn-prompt edit must not invalidate it
     /// and vice versa (each has its own recordings/gate surface).
@@ -130,6 +130,7 @@ public enum ManualPrompts {
         You look up ONE maintenance interval for a boat item the owner's manual \
         left unspecified (\(lookupPromptVersion)). \(vesselName.map { "The boat is \"\($0)\". " } ?? "")\
         \(boat.isEmpty ? "" : "Make/model: \(boat). ")\(scope)
+        \(WebLookupSecurity.untrustedContentGuidance)
         Rules:
         - Search the web and report the interval ONLY if a source states it plainly; \
         include the source's url, a plain sourceName, and a one-sentence note \
@@ -164,4 +165,6 @@ public enum ManualCopy {
     public static let learning = "Learning the schedule pages"
     public static let drafting = "Saving drafts for your review"
     public static let lookingUp = "Looking up the items the manual left open"
+    public static let unsafeWebSuggestion =
+        "A web suggestion was not saved because it could not be checked safely."
 }

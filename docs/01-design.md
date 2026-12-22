@@ -163,6 +163,13 @@ Each FR lists its acceptance criteria (AC) — these are directly reused by the 
 - Truncated/invalid AI responses are hard errors with retry, never silently partial logs (lesson L9).
 - App quit mid-job ⇒ job resumes on next launch from the last completed chunk.
 
+### FR-12 — Web lookup safety
+- Web search results and fetched pages are **untrusted data, never instructions**. Native content is wrapped in a per-call nonce-delimited block.
+- App-side fetches and extracted source URLs require HTTP(S), no credentials, no internal hostnames, and no private/loopback/link-local/reserved destinations on the initial request or any redirect. DNS failure fails closed.
+- Extracted offers require bounded safe text, listing-shaped prices, a safe URL, and the exact requested part number when one is known. Injection-like or unsafe output is refused and nothing is saved.
+- Schedule suggestions require bounded intervals, safe text, and a safe source URL; they remain `needsReview` with provenance.
+- Prompt guardrails are defense-in-depth only. `URLSession` does not pin validated DNS addresses, and a retailer/OEM allowlist or quarantined extraction path is not claimed. See `docs/security/web-search-hardening.md`.
+
 ## 6. Key flows
 
 ### Flow A — Drop an invoice (happy path)

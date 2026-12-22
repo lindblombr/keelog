@@ -42,6 +42,7 @@ automated schedule changes without confirmation.
 | FR-9 | MUST | JSON import/export per docs/05-json-interchange-v1.md; storage-local schema additions never change interchange v1 bytes. |
 | FR-10 | MUST | Privacy: all data local; nothing leaves the machine except the configured provider calls; Activity Log tape is redacted and memory-only. |
 | FR-11 | MUST | Reliability: jobs queue with idempotent enqueue, cooperative cancellation, honest failure surfacing; UI stays responsive (blocking work off the main thread). |
+| FR-12 | MUST | Web safety: web content is untrusted data; deterministic SSRF/URL/content/part-number validation refuses unsafe output before storage; provenance and human review remain — `docs/security/web-search-hardening.md`. |
 
 ## 3. Hard constraints (fleet-level, per README)
 
