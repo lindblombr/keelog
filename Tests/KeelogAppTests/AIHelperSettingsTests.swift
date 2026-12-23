@@ -223,9 +223,11 @@ struct AIHelperSettingsTests {
         await t.vm.choose(ProviderPresets.anthropic)
         t.vm.accessCodeDraft = "sk-ant-demo-0003"
         await t.vm.saveAccessCode()
-        t.vm.clientFactory = { _, _ in PingOKClient(models: []) }
+        t.vm.clientFactory = { _, _ in
+            PingOKClient(models: ProviderPresets.anthropic.models.map { ModelInfo(id: $0.id) })
+        }
         await t.vm.runTest()
-        // Empty live list falls back to presets (unconfirmed) — still connected.
+        // The live list confirms the preset choices; the call is still logged.
         #expect(t.vm.testState == .connected(
             ProviderPresets.anthropic.models.map {
                 AIHelperViewModel.ConfirmedModel(
@@ -263,6 +265,156 @@ struct AIHelperSettingsTests {
         #expect(!row.helper.contains(sentinel))
         #expect(row.helper.contains(SecretRedaction.placeholder))
     }
+    @MainActor
+    @Test("model picker updates the endpoint row used by jobs")
+    func modelPickerUpdatesEndpointRow() async throws {
+        let t = try await Self.makeRig()
+        await t.vm.load()
+        await t.vm.choose(ProviderPresets.anthropic)
+        await t.vm.setDefaultModel("claude-sonnet-4")
+
+        let endpoint = try #require(t.vm.selectedEndpoint)
+        let stored = try #require(await t.service.fetch(id: endpoint.id))
+        #expect(stored.defaultModel == "claude-sonnet-4")
+        #expect(try await t.service.defaultModel() == "claude-sonnet-4")
+    }
+    @MainActor
+    @Test("picture picker updates the endpoint row used by jobs")
+    func picturePickerUpdatesEndpointRow() async throws {
+        let t = try await Self.makeRig()
+        await t.vm.load()
+        await t.vm.choose(ProviderPresets.anthropic)
+        await t.vm.setFasterModel("claude-sonnet-4")
+
+        let endpoint = try #require(t.vm.selectedEndpoint)
+        let stored = try #require(await t.service.fetch(id: endpoint.id))
+        #expect(stored.visionModel == "claude-sonnet-4")
+        #expect(try await t.service.visionModel() == "claude-sonnet-4")
+    }
+    @MainActor
+    @Test("switching helpers uses the new endpoint's saved model")
+    func switchingHelpersUsesSavedModel() async throws {
+        let t = try await Self.makeRig()
+        await t.vm.load()
+        await t.vm.choose(ProviderPresets.anthropic)
+        await t.vm.setDefaultModel("first-model")
+        let second = try await t.service.install(preset: ProviderPresets.openAI)
+        await t.vm.load()
+        t.vm.testState = .connected([])
+
+        await t.vm.selectEndpoint(second.id)
+        #expect(t.vm.defaultModel == second.defaultModel)
+        #expect(try await t.service.defaultModel() == second.defaultModel)
+        #expect(t.vm.testState == .idle)
+    }
+
+    @MainActor
+    @Test("load uses the global selection for initial model choices")
+    func loadUsesGlobalModelForInitialChoices() async throws {
+        let t = try await Self.makeRig()
+        let endpoint = try await t.service.create(
+            label: "Bigmac", wire: .openai, baseUrl: "https://bigmac.local/v1",
+            defaultModel: "endpoint-old"
+        )
+        try await t.service.setDefaultEndpointId(endpoint.id)
+        try await t.service.setDefaultModel("global-model")
+
+        await t.vm.load()
+        #expect(t.vm.availableModels.map(\.id) == ["global-model"])
+    }
+
+    @MainActor
+    @Test("test button uses the global model selection")
+    func testButtonUsesGlobalModelSelection() async throws {
+        let t = try await Self.makeRig()
+        await t.vm.load()
+        await t.vm.choose(ProviderPresets.anthropic)
+        t.vm.accessCodeDraft = "«redacted:sk-…»"
+        await t.vm.saveAccessCode()
+        try await t.service.setDefaultModel("claude-sonnet-4")
+        t.vm.clientFactory = { _, _ in ModelCapturingClient(models: []) }
+
+        await t.vm.runTest()
+        #expect(await FailingStorage.lastRequestModel == "claude-sonnet-4")
+    }
+
+    @MainActor
+    @Test("selector refresh replaces stale model choices")
+    func selectorRefreshReplacesStaleModels() async throws {
+        let t = try await Self.makeRig()
+        await t.vm.load()
+        await t.vm.choose(ProviderPresets.anthropic)
+        t.vm.accessCodeDraft = "sk-test"
+        await t.vm.saveAccessCode()
+        let store = ModelListStore([ModelInfo(id: "old-model")])
+        t.vm.clientFactory = { _, _ in StoreClient(store: store) }
+
+        await t.vm.refreshModels()
+        #expect(t.vm.availableModels.map(\.id) == ["old-model"])
+
+        await store.set([ModelInfo(id: "new-model")])
+        await t.vm.refreshModels()
+        #expect(t.vm.availableModels.map(\.id) == ["new-model"])
+    }
+
+    @MainActor
+    @Test("selector refresh replaces a model that disappeared")
+    func selectorRefreshReplacesMissingDefault() async throws {
+        let t = try await Self.makeRig()
+        await t.vm.load()
+        await t.vm.choose(ProviderPresets.anthropic)
+        t.vm.accessCodeDraft = "sk-test"
+        await t.vm.saveAccessCode()
+        let store = ModelListStore([ModelInfo(id: "old-model")])
+        t.vm.clientFactory = { _, _ in StoreClient(store: store) }
+        await t.vm.refreshModels()
+        await t.vm.setDefaultModel("old-model")
+
+        await store.set([ModelInfo(id: "new-model")])
+        await t.vm.refreshModels()
+        #expect(t.vm.defaultModel == "new-model")
+        #expect(try await t.service.defaultModel() == "new-model")
+        let endpoint = try #require(t.vm.selectedEndpoint)
+        let stored = try #require(await t.service.fetch(id: endpoint.id))
+        #expect(stored.defaultModel == "new-model")
+    }
+
+    @MainActor
+    @Test("selector refresh does not revive presets for an empty live list")
+    func selectorRefreshDoesNotRevivePresets() async throws {
+        let t = try await Self.makeRig()
+        await t.vm.load()
+        await t.vm.choose(ProviderPresets.anthropic)
+        t.vm.accessCodeDraft = "sk-test"
+        await t.vm.saveAccessCode()
+        let store = ModelListStore([])
+        t.vm.clientFactory = { _, _ in StoreClient(store: store) }
+
+        await t.vm.refreshModels()
+        #expect(t.vm.availableModels.isEmpty)
+        guard case .failed = t.vm.testState else {
+            Issue.record("Expected an honest refresh failure, got \(t.vm.testState)")
+            return
+        }
+    }
+
+    @MainActor
+    @Test("test button does not revive presets for an empty live list")
+    func testButtonDoesNotRevivePresets() async throws {
+        let t = try await Self.makeRig()
+        await t.vm.load()
+        await t.vm.choose(ProviderPresets.anthropic)
+        t.vm.accessCodeDraft = "sk-test"
+        await t.vm.saveAccessCode()
+        t.vm.clientFactory = { _, _ in PingOKClient(models: []) }
+
+        await t.vm.runTest()
+        #expect(t.vm.availableModels.isEmpty)
+        guard case .failed = t.vm.testState else {
+            Issue.record("Expected an honest test failure, got \(t.vm.testState)")
+            return
+        }
+    }
 }
 
 /// Scripted success client: a tiny ping reply plus a fixed model list.
@@ -270,6 +422,20 @@ private struct PingOKClient: ProviderClient {
     let models: [ModelInfo]
     func chat(_ req: ChatRequest) async throws -> ChatResponse {
         ChatResponse(
+            text: "pong", json: nil, finishReason: .stop,
+            usage: TokenUsage(inputTokens: 5, outputTokens: 2)
+        )
+    }
+    func listModels() async throws -> [ModelInfo] { models }
+    func probe() async throws -> Capabilities { Capabilities(listModels: true) }
+}
+
+/// Captures the model used by the ping request.
+private struct ModelCapturingClient: ProviderClient {
+    let models: [ModelInfo]
+    func chat(_ req: ChatRequest) async throws -> ChatResponse {
+        await FailingStorage.setModel(req.model)
+        return ChatResponse(
             text: "pong", json: nil, finishReason: .stop,
             usage: TokenUsage(inputTokens: 5, outputTokens: 2)
         )
@@ -320,12 +486,50 @@ struct ResolveHelperTests {
         let none = await AppContainer.resolveHelper(settings: service, secrets: secrets)
         #expect(none == nil)
     }
+
+    @MainActor
+    @Test("job-time resolution honors the global model selection")
+    func jobTimeUsesGlobalModelSelection() async throws {
+        let db = try SQLDB.openMemory()
+        try await db.migrate()
+        let secrets = InMemorySecretStore()
+        let service = ProviderSettingsService(db: db, secrets: secrets)
+        let endpoint = try await service.install(preset: ProviderPresets.anthropic)
+        try await secrets.set("«redacted:sk-…»", account: endpoint.id.uuidString)
+        try await service.setDefaultEndpointId(endpoint.id)
+        try await service.setDefaultModel("claude-sonnet-4")
+
+        let resolved = await AppContainer.resolveHelper(settings: service, secrets: secrets)
+        #expect(resolved?.endpoint.defaultModel == "claude-sonnet-4")
+    }
+}
+
+private actor ModelListStore {
+    private var models: [ModelInfo]
+    init(_ models: [ModelInfo]) { self.models = models }
+    func set(_ models: [ModelInfo]) { self.models = models }
+    func list() -> [ModelInfo] { models }
+}
+
+private struct StoreClient: ProviderClient {
+    let store: ModelListStore
+    func chat(_ req: ChatRequest) async throws -> ChatResponse {
+        ChatResponse(
+            text: "pong", json: nil, finishReason: .stop,
+            usage: TokenUsage(inputTokens: 5, outputTokens: 2)
+        )
+    }
+    func listModels() async throws -> [ModelInfo] { await store.list() }
+    func probe() async throws -> Capabilities { Capabilities(listModels: true) }
 }
 
 private actor FailingStorage {
     // Single writer (the scripted client) + read after the awaited test
     // call — safe in practice; the annotation just tells Swift 6.
     nonisolated(unsafe) static var sent: String?
+    nonisolated(unsafe) static var lastModel: String?
     static func setSent(_ value: String) { sent = value }
+    static func setModel(_ value: String?) { lastModel = value }
     static var lastRequest: String? { sent }
+    static var lastRequestModel: String? { lastModel }
 }

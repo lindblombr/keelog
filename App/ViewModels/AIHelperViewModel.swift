@@ -63,6 +63,9 @@ final class AIHelperViewModel {
     var availableModels: [ConfirmedModel] = []
     /// Whether the helper could confirm the live model list.
     var modelsConfirmedLive = false
+    /// True while the selector is re-fetching the live list; the current
+    /// choices stay visible until the new list (or an honest error) arrives.
+    var modelsRefreshing = false
 
     // Disclosure screen feed.
     var recentCalls: [CallLogRepo.Entry] = []
@@ -100,7 +103,8 @@ final class AIHelperViewModel {
         fasterModel = try? await providerSettings.visionModel()
         secretStored = await hasStoredSecret()
         if testState == .idle, let endpoint = selectedEndpoint {
-            availableModels = presetModels(for: endpoint)
+            let effective = await providerSettings.effectiveEndpoint(endpoint)
+            availableModels = presetModels(for: effective)
         }
     }
 
@@ -143,11 +147,16 @@ final class AIHelperViewModel {
     func selectEndpoint(_ id: UUID?) async {
         defaultEndpointId = id
         try? await providerSettings.setDefaultEndpointId(id)
+        let endpoint = selectedEndpoint
+        defaultModel = endpoint?.defaultModel
+        fasterModel = endpoint?.visionModel
+        try? await providerSettings.setDefaultModel(endpoint?.defaultModel)
+        try? await providerSettings.setVisionModel(endpoint?.visionModel)
+        testState = .idle
+        availableModels = endpoint.map { presetModels(for: $0) } ?? []
+        modelsConfirmedLive = false
+        accessCodeDraft = ""
         secretStored = await hasStoredSecret()
-        if case .idle = testState, let endpoint = selectedEndpoint {
-            availableModels = presetModels(for: endpoint)
-            modelsConfirmedLive = false
-        }
     }
 
     // MARK: - The access code (step 3)
@@ -182,10 +191,11 @@ final class AIHelperViewModel {
     /// ONE plain-language paragraph from §14 (never an error code, never
     /// the raw message). The check itself lands in the call log.
     func runTest() async {
-        guard let endpoint = selectedEndpoint else {
+        guard let selected = selectedEndpoint else {
             testState = .failed(UserCopy.aiHelperPickHelper)
             return
         }
+        let endpoint = await providerSettings.effectiveEndpoint(selected)
         let stored = try? await secrets.get(account: endpoint.id.uuidString)
         let code = accessCodeDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             ? (stored ?? "")
@@ -246,32 +256,74 @@ final class AIHelperViewModel {
             return
         }
         // Live list reconciles the starter options (probe ∩ presets).
-        let live = try? await client.listModels()
-        modelsConfirmedLive = (live?.isEmpty == false)
-        let confirmed = presetModels(for: endpoint, live: live)
-        availableModels = confirmed
-        // Keep a still-valid default; otherwise adopt the preset's pick.
-        let ids = confirmed.map(\.id)
-        if let defaultModel, ids.contains(defaultModel) == false {
-            self.defaultModel = nil
+        do {
+            let live = try await client.listModels()
+            await applyLiveModels(live, endpoint: endpoint)
+        } catch {
+            let why = String(describing: error)
+            let helperName = endpoint.label
+            Self.logger.error("helper choices failed helper=\(helperName, privacy: .public) error=\(why, privacy: .public)")
+            testState = .failed(UserCopy.testFailure(error))
         }
-        if defaultModel == nil || !ids.contains(defaultModel!) {
-            let preset = presets.first { $0.baseUrl == endpoint.baseUrl }
-            let pick = preset?.recommendedDefaultModelId.flatMap { ids.contains($0) ? $0 : nil }
-                ?? confirmed.first?.id
-            defaultModel = pick
-            try? await providerSettings.setDefaultModel(pick)
-        }
-        testState = .connected(confirmed)
         accessCodeDraft = ""
         secretStored = true
     }
 
     // MARK: - Model choices (step 5)
 
+    /// Re-fetch the selected helper's live choices. The selector calls this
+    /// every time it opens so an old preset list is never presented as fresh.
+    func refreshModels() async {
+        guard let selected = selectedEndpoint else {
+            testState = .failed(UserCopy.aiHelperPickHelper)
+            return
+        }
+        let endpoint = await providerSettings.effectiveEndpoint(selected)
+        let stored = try? await secrets.get(account: endpoint.id.uuidString)
+        let code = accessCodeDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            ? (stored ?? "")
+            : accessCodeDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !code.isEmpty else {
+            testState = .failed(UserCopy.aiHelperCodeNeeded)
+            return
+        }
+        guard let factory = clientFactory else {
+            testState = .failed(UserCopy.storageProblem)
+            return
+        }
+        modelsRefreshing = true
+        defer { modelsRefreshing = false }
+        let client = CallRecordingClient(
+            inner: factory(endpoint, code),
+            purpose: .settingsTest,
+            helperLabel: endpoint.label,
+            defaultModelName: endpoint.defaultModel,
+            log: callLog
+        )
+        do {
+            let live = try await client.listModels()
+            await applyLiveModels(live, endpoint: endpoint)
+            accessCodeDraft = ""
+            secretStored = true
+        } catch {
+            let why = String(describing: error)
+            let helperName = endpoint.label
+            Self.logger.error("choice refresh failed helper=\(helperName, privacy: .public) error=\(why, privacy: .public)")
+            testState = .failed(UserCopy.testFailure(error))
+            accessCodeDraft = ""
+        }
+    }
+
     func setDefaultModel(_ id: String?) async {
         defaultModel = id
         try? await providerSettings.setDefaultModel(id)
+        guard let id, var endpoint = selectedEndpoint else { return }
+        endpoint.defaultModel = id
+        if let updated = try? await providerSettings.update(endpoint),
+           let index = endpoints.firstIndex(where: { $0.id == updated.id })
+        {
+            endpoints[index] = updated
+        }
     }
 
     /// Pages-as-pictures mode can route to a faster/cheaper option —
@@ -279,6 +331,13 @@ final class AIHelperViewModel {
     func setFasterModel(_ id: String?) async {
         fasterModel = id
         try? await providerSettings.setVisionModel(id)
+        guard let id, var endpoint = selectedEndpoint else { return }
+        endpoint.visionModel = id
+        if let updated = try? await providerSettings.update(endpoint),
+           let index = endpoints.firstIndex(where: { $0.id == updated.id })
+        {
+            endpoints[index] = updated
+        }
     }
 
     // MARK: - Advanced endpoint CRUD (Advanced sheet)
@@ -391,6 +450,30 @@ final class AIHelperViewModel {
     }
 
     // MARK: - Helpers
+
+    /// Reconcile a successful live list response for both the Test button
+    /// and selector refresh. An empty response is an honest failure, not a
+    /// reason to show the old preset choices again.
+    private func applyLiveModels(_ live: [ModelInfo], endpoint: ProviderEndpoint) async {
+        if live.isEmpty {
+            modelsConfirmedLive = false
+            availableModels = []
+            testState = .failed(UserCopy.aiHelperNoModels)
+            return
+        }
+        modelsConfirmedLive = true
+        let confirmed = presetModels(for: endpoint, live: live)
+        availableModels = confirmed
+        let ids = confirmed.map(\.id)
+        let currentValid = defaultModel.map { ids.contains($0) } ?? false
+        if !currentValid {
+            let preset = presets.first { $0.baseUrl == endpoint.baseUrl }
+            let pick = preset?.recommendedDefaultModelId.flatMap { ids.contains($0) ? $0 : nil }
+                ?? confirmed.first?.id
+            await setDefaultModel(pick)
+        }
+        testState = .connected(confirmed)
+    }
 
     /// Preset options for an endpoint, narrowed to the live list when the
     /// helper could confirm it (probe ∩ presets — the AC's dropdown rule).

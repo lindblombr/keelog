@@ -349,8 +349,9 @@ final class AppContainer {
             webSearch: endpoint.capabilities?.webSearch ?? false,
             listModels: endpoint.capabilities?.listModels ?? false
         )
-        let client = rawClient(endpoint: endpoint, apiKey: apiKey, waits: waits)
-        return (endpoint, client, caps)
+        let effective = await settings.effectiveEndpoint(endpoint)
+        let client = rawClient(endpoint: effective, apiKey: apiKey, waits: waits)
+        return (effective, client, caps)
     }
 
     /// Bare wire client for a stored endpoint (no call-log wrapper):
