@@ -30,6 +30,7 @@ public protocol WebFetcher: Sendable {
 /// honest general reason.
 public enum WebLookupError: Error, Equatable, Sendable {
     case unsupportedScheme
+    case unsafeTarget
     case notAnHTTPResponse
     case httpStatus(Int)
     case tooManyRedirects
@@ -50,10 +51,24 @@ public struct URLSessionWebFetcher: WebFetcher {
     /// one hop; sites bounce occasionally).
     public static let maxRedirects = 5
 
-    public init() {}
+    public var resolver: WebAddressResolver
+
+    public init(resolver: @escaping WebAddressResolver = SystemWebAddressResolver.resolve) {
+        self.resolver = resolver
+    }
+
+    static func isSafeRedirect(
+        _ url: URL?, resolver: WebAddressResolver
+    ) -> Bool {
+        guard let url else { return false }
+        return WebLookupSecurity.isSafeURL(url, resolver: resolver)
+    }
 
     public func fetch(_ url: URL) async throws -> (Data, HTTPURLResponse) {
-        guard Self.isHTTP(url) else { throw WebLookupError.unsupportedScheme }
+        let safe = await Task.detached {
+            WebLookupSecurity.isSafeURL(url, resolver: resolver)
+        }.value
+        guard safe else { throw WebLookupError.unsafeTarget }
         let config = URLSessionConfiguration.ephemeral
         config.timeoutIntervalForRequest = Self.timeoutSeconds
         config.timeoutIntervalForResource = Self.timeoutSeconds * 2
@@ -63,7 +78,7 @@ public struct URLSessionWebFetcher: WebFetcher {
         config.httpShouldSetCookies = false
         let session = URLSession(
             configuration: config,
-            delegate: RedirectGuard(maxRedirects: Self.maxRedirects),
+            delegate: RedirectGuard(maxRedirects: Self.maxRedirects, resolver: resolver),
             delegateQueue: nil
         )
         defer { session.invalidateAndCancel() }
@@ -100,10 +115,12 @@ public struct URLSessionWebFetcher: WebFetcher {
 /// URLSession's delegate protocol is Objective-C shaped.
 private final class RedirectGuard: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
     private let maxRedirects: Int
+    private let resolver: WebAddressResolver
     private let hops = OSAllocatedUnfairLock(initialState: 0)
 
-    init(maxRedirects: Int) {
+    init(maxRedirects: Int, resolver: @escaping WebAddressResolver) {
         self.maxRedirects = maxRedirects
+        self.resolver = resolver
         super.init()
     }
 
@@ -114,7 +131,9 @@ private final class RedirectGuard: NSObject, URLSessionTaskDelegate, @unchecked 
         newRequest request: URLRequest,
         completionHandler: @escaping (URLRequest?) -> Void
     ) {
-        guard let url = request.url, URLSessionWebFetcher.isHTTP(url) else {
+        guard let url = request.url,
+              URLSessionWebFetcher.isSafeRedirect(url, resolver: resolver)
+        else {
             completionHandler(nil)
             return
         }
@@ -440,28 +459,32 @@ public struct NativeWebLookup: Sendable {
     /// The extra user-message context: what was found, what was read.
     /// Page text rides under a hard total budget — the helper reads only
     /// what fits.
-    public static func findingsText(_ findings: WebFindings) -> String {
-        var lines: [String] = [
-            "Latest pages found for this part — Keelog fetched these from the web just now. "
-                + "You did not browse; work ONLY from the material below."
-        ]
+    public static func findingsText(
+        _ findings: WebFindings, nonce: String = UUID().uuidString
+    ) -> String {
+        let intro = "Latest pages found for this part — Keelog fetched these from the web just now. "
+            + "You did not browse; work ONLY from the material below."
+        var bodyLines: [String] = []
         for (index, result) in findings.results.prefix(resultLimit).enumerated() {
             var line = "\(index + 1). \(result.title)"
             if let url = result.url { line += " — \(url.absoluteString)" }
-            lines.append(line)
-            if !result.snippet.isEmpty { lines.append("   \(result.snippet)") }
+            bodyLines.append(line)
+            if !result.snippet.isEmpty { bodyLines.append("   \(result.snippet)") }
         }
-        var used = lines.reduce(0) { $0 + $1.count }
+        var used = intro.count + bodyLines.reduce(0) { $0 + $1.count }
         for (index, page) in findings.pages.enumerated() {
             let header = "\nPage \(index + 1) — \(page.url.absoluteString)"
             let budget = totalCharCap - used
             if budget <= 200 { break }
             let text = String(page.text.prefix(min(perPageCharCap, budget)))
-            lines.append(header)
-            lines.append(text)
+            bodyLines.append(header)
+            bodyLines.append(text)
             used += header.count + text.count
         }
-        return lines.joined(separator: "\n")
+        let wrapped = WebLookupSecurity.wrapUntrustedContent(
+            nonce: nonce, source: "native web lookup", body: bodyLines.joined(separator: "\n")
+        )
+        return intro + "\n" + wrapped
     }
 
     private static func firstMatch(_ regex: NSRegularExpression, in text: String) -> String? {

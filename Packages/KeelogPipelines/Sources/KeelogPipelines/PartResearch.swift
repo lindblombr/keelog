@@ -61,17 +61,19 @@ public enum PartPrompts {
     /// v3: the part line gained a `fits …` context piece (SchemaV7
     /// `fitment`), so both offers surfaces changed together — the
     /// provider-side v1 and the fetched-pages v2 wording move as one.
-    public static let offersPromptVersion = "part-offers.v3"
+    public static let offersPromptVersion = "part-offers.v4"
     /// Bump on ANY enrichment-prompt/schema-text change. v3: same
     /// `fits …` context piece as offers.
-    public static let enrichPromptVersion = "part-enrich.v3"
+    public static let enrichPromptVersion = "part-enrich.v4"
     /// v2: the helper can't search — Keelog fetched the pages and the
     /// instructions say "report only what these pages show". v3: shared
     /// `fits …` context piece, bumped together with the provider line.
-    public static let offersWebReadPromptVersion = "part-offers.v3"
+    public static let offersWebReadPromptVersion = "part-offers.v4"
     /// Same split as offers — written-from-fetched-pages wording,
     /// shared `fits …` context piece since v3.
-    public static let enrichWebReadPromptVersion = "part-enrich.v3"
+    public static let enrichWebReadPromptVersion = "part-enrich.v4"
+    /// v4 adds the shared untrusted-data charter to every web-facing surface;
+    /// deterministic enforcement lives in `WebSecurity.swift`.
 
     /// "Part: [name \"Water pump impeller\"; number 18-6342; shelf:
     /// Engine; system: Port engine; fits Mercruiser 4.3 MPI]" — the
@@ -108,6 +110,7 @@ public enum PartPrompts {
         You find current retail offers for ONE exact boat part (\(offersPromptVersion)) \
         for Keelog, a maintenance logbook. \(boatLine(vesselName))\
         \(partLine(name: name, number: number, category: category, systemName: systemName, fitment: fitment))
+        \(WebLookupSecurity.untrustedContentGuidance)
         Rules:
         - Search the web for current retail listings that match this exact part. \
         When the part has a number, the number wins over any name.
@@ -139,6 +142,7 @@ public enum PartPrompts {
         owner (\(enrichPromptVersion)). Keelog is a maintenance logbook. \
         \(boatLine(vesselName))\
         \(partLine(name: name, number: number, category: category, systemName: systemName, fitment: fitment))
+        \(WebLookupSecurity.untrustedContentGuidance)
         Rules:
         - Look the part up on the web so the answer matches THIS part, then write \
         in an owner's-manual voice: what this part is, where it usually lives on \
@@ -174,6 +178,7 @@ public enum PartPrompts {
         \(partLine(name: name, number: number, category: category, systemName: systemName, fitment: fitment))
         Keelog searched the web itself and fetched the pages pasted below — \
         you cannot browse and must not pretend to.
+        \(WebLookupSecurity.untrustedContentGuidance)
         Rules:
         - Report only listings that actually appear in the material below; \
         when the part has a number, the number wins over any name. \
@@ -202,6 +207,7 @@ public enum PartPrompts {
         \(partLine(name: name, number: number, category: category, systemName: systemName, fitment: fitment))
         Keelog searched the web itself and fetched the pages pasted below — \
         you cannot browse and must not pretend to.
+        \(WebLookupSecurity.untrustedContentGuidance)
         Rules:
         - Write from what those pages say about THIS part, in an owner's-manual \
         voice: what this part is, where it usually lives on a boat like \
@@ -240,6 +246,8 @@ public enum PartResearchCopy {
         "Keelog asked the web about this part but couldn't read a useable answer back. Nothing was saved — you can try again."
     public static let saveFailed =
         "Keelog found something on the web but couldn't save it to your parts list. Try again in a moment."
+    public static let unsafeWebResult =
+        "Keelog found something in the web result it could not safely use. Nothing was saved — you can review the source yourself or try again."
     public static let partGone =
         "That part isn't in the list anymore, so Keelog stopped. Nothing else changed."
     /// Jobs-panel progress detail.
@@ -296,6 +304,7 @@ public struct PartResearch: Sendable {
     /// Keelog's own browsing, used when the helper can't search. Tests
     /// inject a canned fetcher; production hits the web.
     public var webLookup: NativeWebLookup
+    public var addressResolver: WebAddressResolver
     public var nowProvider: @Sendable () -> Date
 
     private static let log = Logger(subsystem: "com.keelog.app", category: "parts")
@@ -305,12 +314,14 @@ public struct PartResearch: Sendable {
         provider: @escaping @Sendable () async -> Plan?,
         offersMaxTokens: Int = 1200,
         webLookup: NativeWebLookup = NativeWebLookup(),
+        addressResolver: @escaping WebAddressResolver = SystemWebAddressResolver.resolve,
         nowProvider: @escaping @Sendable () -> Date = Date.init
     ) {
         self.parts = parts
         self.provider = provider
         self.offersMaxTokens = offersMaxTokens
         self.webLookup = webLookup
+        self.addressResolver = addressResolver
         self.nowProvider = nowProvider
     }
 
@@ -399,7 +410,19 @@ public struct PartResearch: Sendable {
             )
             return .unavailable(reason)
         }
-        let offers = Self.sanitize(envelope.offers)
+        let offers: [PartOffer]
+        do {
+            offers = try await Self.sanitize(
+                envelope.offers, partNumber: part.partNumber, resolver: addressResolver
+            )
+        } catch {
+            let reason = (error as? WebContentValidationError) == .injectionLike
+                ? "possible injection" : "unsafe extracted offer"
+            Self.log.warning(
+                "offer research refused for part \(part.id.uuidString, privacy: .public): \(reason, privacy: .public)"
+            )
+            return .unavailable(PartResearchCopy.unsafeWebResult)
+        }
         let stored: PartRef = {
             var updated = part
             updated.offersJSON = Self.encoded(offers)
@@ -447,26 +470,74 @@ public struct PartResearch: Sendable {
         return String(pieces.joined(separator: " ").prefix(200))
     }
 
-    /// Trim, drop nameless/shopless rows, cap the count. A row the owner
-    /// could neither attribute nor recognize is not an offer.
-    static func sanitize(_ raw: [PartOffer]) -> [PartOffer] {
-        raw.compactMap { offer in
+    private static func titleMatchesPartNumber(_ title: String, partNumber: String?) -> Bool {
+        let number = partNumber?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        guard !number.isEmpty else { return true }
+        let escaped = NSRegularExpression.escapedPattern(for: number)
+        let pattern = #"(?<![A-Za-z0-9])"# + escaped + #"(?![A-Za-z0-9])"#
+        guard let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]) else {
+            return false
+        }
+        return regex.firstMatch(
+            in: title, range: NSRange(location: 0, length: (title as NSString).length)
+        ) != nil
+    }
+
+    /// Trim, drop nameless/shopless rows, then enforce deterministic content,
+    /// price, length, and URL rules. Any unsafe row rejects the whole run so
+    /// the caller can surface it instead of silently accepting part of it.
+    static func sanitize(
+        _ raw: [PartOffer],
+        partNumber: String? = nil,
+        resolver: @escaping WebAddressResolver = SystemWebAddressResolver.resolve
+    ) async throws -> [PartOffer] {
+        func blankToNil(_ text: String?) -> String? {
+            let trimmed = text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            return trimmed.isEmpty ? nil : trimmed
+        }
+        var cleaned: [PartOffer] = []
+        for offer in raw {
             let retailer = offer.retailer.trimmingCharacters(in: .whitespacesAndNewlines)
             let title = offer.title.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !retailer.isEmpty, !title.isEmpty else { return nil }
-            func blankToNil(_ text: String?) -> String? {
-                let trimmed = text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-                return trimmed.isEmpty ? nil : trimmed
+            guard !retailer.isEmpty, !title.isEmpty else { continue }
+            guard Self.titleMatchesPartNumber(title, partNumber: partNumber) else {
+                throw WebContentValidationError.invalidValue
             }
-            return PartOffer(
+            let price = blankToNil(offer.price)
+            let availability = blankToNil(offer.availability)
+            let url = blankToNil(offer.url)
+
+            for (text, maximum) in [
+                (retailer, 120), (title, 300),
+                (price ?? "", 80), (availability ?? "", 80), (url ?? "", 2048),
+            ] where !text.isEmpty {
+                guard WebLookupSecurity.isSafeText(text, maxLength: maximum) else {
+                    throw WebContentValidationError.invalidValue
+                }
+                if WebLookupSecurity.looksLikeInstruction(text) {
+                    throw WebContentValidationError.injectionLike
+                }
+            }
+            if let price {
+                guard WebLookupSecurity.isValidPrice(price) else {
+                    throw WebContentValidationError.invalidValue
+                }
+            }
+            if let url {
+                guard let parsed = URL(string: url) else {
+                    throw WebContentValidationError.unsafeURL
+                }
+                let safe = await Task.detached {
+                    WebLookupSecurity.isSafeURL(parsed, resolver: resolver)
+                }.value
+                guard safe else { throw WebContentValidationError.unsafeURL }
+            }
+            cleaned.append(PartOffer(
                 retailer: retailer, title: title,
-                price: blankToNil(offer.price),
-                availability: blankToNil(offer.availability),
-                url: blankToNil(offer.url)
-            )
+                price: price, availability: availability, url: url
+            ))
         }
-        .prefix(offerLimit)
-        .map { $0 }
+        return Array(cleaned.prefix(offerLimit))
     }
 
     static func encoded(_ offers: [PartOffer]) -> String {
@@ -659,6 +730,14 @@ public struct PartEnrichPipeline: Sendable {
         let notes = envelope.notes.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !notes.isEmpty else {
             throw JobQueue.JobFailure(message: PartResearchCopy.couldNotRead, rawPayload: nil)
+        }
+        guard WebLookupSecurity.isSafeText(notes, maxLength: 2000, allowLineBreaks: true),
+              !WebLookupSecurity.looksLikeInstruction(notes)
+        else {
+            Self.log.warning(
+                "partEnrich refused for part \(part.id.uuidString, privacy: .public): possible injection or unsafe value"
+            )
+            throw JobQueue.JobFailure(message: PartResearchCopy.unsafeWebResult, rawPayload: nil)
         }
         // Suggested, never adopted: ONLY notes_draft moves here. `notes`
         // changes solely through the owner's Accept tap (PartsViewModel).

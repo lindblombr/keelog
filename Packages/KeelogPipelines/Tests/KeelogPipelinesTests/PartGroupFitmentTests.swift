@@ -68,7 +68,7 @@ func groupTolerantDecode() throws {
     #expect(envelope.parts[1].group == nil)
 }
 
-@Test("offer/enrich queries and prompts carry the fitment context (v3)")
+@Test("offer/enrich queries and prompts carry the fitment context (v4)")
 func researchCarriesFitment() {
     // "<number> <name> <fitment>", skipping whatever is blank.
     #expect(PartResearch.lookupQuery(
@@ -83,16 +83,16 @@ func researchCarriesFitment() {
     #expect(PartResearch.lookupQuery(
         name: "  ", number: "18-6342", systemName: nil, vesselName: nil, fitment: " "
     ) == "18-6342")
-    // Version lines moved together to v3 on both surfaces.
-    #expect(PartPrompts.offersPromptVersion == "part-offers.v3")
-    #expect(PartPrompts.enrichPromptVersion == "part-enrich.v3")
-    #expect(PartPrompts.offersWebReadPromptVersion == "part-offers.v3")
-    #expect(PartPrompts.enrichWebReadPromptVersion == "part-enrich.v3")
+    // Version lines moved together to v4 on both surfaces.
+    #expect(PartPrompts.offersPromptVersion == "part-offers.v4")
+    #expect(PartPrompts.enrichPromptVersion == "part-enrich.v4")
+    #expect(PartPrompts.offersWebReadPromptVersion == "part-offers.v4")
+    #expect(PartPrompts.enrichWebReadPromptVersion == "part-enrich.v4")
     let offers = PartPrompts.offersSystemPrompt(
         name: "Oil filter", number: "18-6094", category: "Engine",
         systemName: "Port engine", vesselName: "Second Wind", fitment: "Mercruiser 4.3 MPI"
     )
-    #expect(offers.contains("part-offers.v3"))
+    #expect(offers.contains("part-offers.v4"))
     #expect(offers.contains("fits Mercruiser 4.3 MPI"))
     // No fitment: the part line simply lacks the piece.
     let bare = PartPrompts.offersWebReadSystemPrompt(
@@ -105,7 +105,7 @@ func researchCarriesFitment() {
         name: "Thermostat", number: "18-6094", category: nil,
         systemName: nil, vesselName: nil, fitment: "sea ray 280 manual"
     )
-    #expect(enrich.contains("part-enrich.v3"))
+    #expect(enrich.contains("part-enrich.v4"))
     #expect(enrich.contains("fits sea ray 280 manual"))
 }
 

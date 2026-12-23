@@ -73,6 +73,7 @@ public struct ScheduleLookupPipeline: Sendable {
     public var deps: Deps
     public var provider: @Sendable () async -> ProviderPlan?
     public var lookupMaxTokens: Int
+    public var addressResolver: WebAddressResolver
     public var nowProvider: @Sendable () -> Date
 
     private static let log = Logger(subsystem: "com.keelog.app", category: "lookup")
@@ -81,12 +82,44 @@ public struct ScheduleLookupPipeline: Sendable {
         deps: Deps,
         provider: @escaping @Sendable () async -> ProviderPlan?,
         lookupMaxTokens: Int = 1024,
+        addressResolver: @escaping WebAddressResolver = SystemWebAddressResolver.resolve,
         nowProvider: @escaping @Sendable () -> Date = Date.init
     ) {
         self.deps = deps
         self.provider = provider
         self.lookupMaxTokens = lookupMaxTokens
+        self.addressResolver = addressResolver
         self.nowProvider = nowProvider
+    }
+
+    /// Deterministic validation for a decoded web suggestion. Invalid values
+    /// are refused rather than becoming review-queue drafts.
+    static func isValid(
+        _ suggestion: SuggestionEnvelope,
+        resolver: WebAddressResolver = SystemWebAddressResolver.resolve
+    ) -> Bool {
+        if let months = suggestion.interval?.months, months <= 0 || months > 1200 { return false }
+        if let hours = suggestion.interval?.hours,
+           !hours.isFinite || hours <= 0 || hours > 1_000_000 { return false }
+        if let calendar = suggestion.interval?.calendarMonth, !(1...12).contains(calendar) {
+            return false
+        }
+        for (text, maximum, allowLineBreaks) in [
+            (suggestion.url ?? "", 2048, false),
+            (suggestion.sourceName ?? "", 160, false),
+            (suggestion.note ?? "", 2000, true),
+        ] where !text.isEmpty {
+            guard WebLookupSecurity.isSafeText(
+                text, maxLength: maximum, allowLineBreaks: allowLineBreaks
+            ) else { return false }
+            if WebLookupSecurity.looksLikeInstruction(text) { return false }
+        }
+        if let url = suggestion.url, !url.isEmpty {
+            guard let parsed = URL(string: url),
+                  WebLookupSecurity.isSafeURL(parsed, resolver: resolver)
+            else { return false }
+        }
+        return true
     }
 
     public func run(job: JobRecord, context: JobContext) async throws {
@@ -158,6 +191,15 @@ public struct ScheduleLookupPipeline: Sendable {
                     "lookup failed for item \(item.id.uuidString, privacy: .public): \(reason, privacy: .public)"
                 )
                 await context.progress(done: index + 1, of: openItems.count, detail: item.title)
+                continue
+            }
+            guard Self.isValid(suggestion, resolver: addressResolver) else {
+                Self.log.warning(
+                    "lookup suggestion refused for item \(item.id.uuidString, privacy: .public): possible injection or unsafe value"
+                )
+                await context.progress(
+                    done: index + 1, of: openItems.count, detail: ManualCopy.unsafeWebSuggestion
+                )
                 continue
             }
             let months = suggestion.interval?.months
