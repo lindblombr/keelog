@@ -616,6 +616,8 @@ enum UserCopy {
         "When pages must be read as pictures, Keelog can use a quicker, cheaper option instead."
     static let aiHelperUnconfirmedHint =
         "Keelog couldn’t check your helper’s own list just now, so these are its usual picks."
+    static let aiHelperNoModels =
+        "No reading choices came back just now. Check the helper and try again."
     static let aiHelperAdvancedLink = "Advanced connection…"
     static let aiHelperWhatSendsLink = "What Keelog sends…"
     static let aiHelperCodeNeeded = "Paste your access code here first."

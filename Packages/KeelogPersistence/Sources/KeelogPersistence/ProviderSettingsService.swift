@@ -361,6 +361,16 @@ public struct ProviderSettingsService: Sendable {
         try await settings.string(forKey: ProviderSettingsKeys.defaultModel.rawValue)
     }
 
+    /// Applies the global picker values to an endpoint for job-time and
+    /// Settings Test construction. A missing global value leaves the
+    /// endpoint's own default intact.
+    public func effectiveEndpoint(_ endpoint: ProviderEndpoint) async -> ProviderEndpoint {
+        var resolved = endpoint
+        if let model = try? await defaultModel() { resolved.defaultModel = model }
+        if let vision = try? await visionModel() { resolved.visionModel = vision }
+        return resolved
+    }
+
     public func setDefaultModel(_ model: String?) async throws {
         try await settings.setString(ProviderSettingsKeys.defaultModel.rawValue, to: model)
     }

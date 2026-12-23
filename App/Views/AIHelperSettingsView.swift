@@ -154,6 +154,9 @@ struct AIHelperSettingsView: View {
     private func modelPickers(
         _ vm: AIHelperViewModel, models: [AIHelperViewModel.ConfirmedModel], confirmedLive: Bool
     ) -> some View {
+        if vm.modelsRefreshing {
+            ProgressView().controlSize(.small)
+        }
         Picker(UserCopy.aiHelperBestTitle, selection: Binding(
             get: { vm.defaultModel },
             set: { value in Task { await vm.setDefaultModel(value) } }
@@ -165,6 +168,7 @@ struct AIHelperSettingsView: View {
         }
         .accessibilityLabel(UserCopy.aiHelperDefaultVoiceOver)
         .accessibilityIdentifier("ai-helper-default-picker")
+        .onTapGesture { Task { await vm.refreshModels() } }
         if !confirmedLive && !models.isEmpty {
             Text(UserCopy.aiHelperUnconfirmedHint)
                 .font(.caption)
@@ -185,6 +189,7 @@ struct AIHelperSettingsView: View {
                 }
             }
             .labelsHidden()
+            .onTapGesture { Task { await vm.refreshModels() } }
             Text(UserCopy.aiHelperFasterHint)
                 .font(.caption)
                 .foregroundStyle(.secondary)
